@@ -1,0 +1,33 @@
+import type { Dict } from "./ne";
+/** English UI labels. Switched on with NEXT_PUBLIC_LOCALE=en; printed forms stay Nepali. */
+const en: Dict = {
+  app: "Inventory Ledger", khapne: "Non-consumable", kharcha: "Consumable",
+  khapneSub: "Fixed assets — furniture, computers, vehicles", kharchaSub: "Stationery, fuel, cleaning supplies",
+  requisition: "Requisition", purchaseOrder: "Purchase order", receipt: "Receipt", issue: "Issue", transfer: "Transfer",
+  disposal: "Disposal (auction/write-off)", payment: "Payment recommendation",
+  ledgerAsset: "Asset ledger", ledgerConsumable: "Consumable stock ledger",
+  itemName: "Item name", unit: "Unit", spec: "Specification", model: "Model", qty: "Quantity", rate: "Rate", rateExVat: "Rate (excl. VAT)",
+  amount: "Amount", remarks: "Remarks", date: "Date", decisionNo: "Decision no.", decisionDate: "Decision date", purchaseDecisionNo: "Purchase decision no.",
+  budgetSubhead: "Budget subhead no.", expenseHead: "Expense head no.", activityNo: "Activity no.", componentNo: "Component no.",
+  department: "Section", purpose: "Purpose", supplier: "Person/firm/agency", giver: "Supplier / giver", address: "Address", pan: "PAN/VAT no.", phone: "Phone",
+  deliveryDate: "Deliver by", vatApplicable: "VAT applicable", receivedDate: "Goods received on", source: "Source",
+  billNo: "Bill no.", billDate: "Bill date", otherCost: "Other cost (freight, installation)", otherCostHint: "Shared across items in proportion to value",
+  idNosInput: "Identification nos. (comma separated)", idNo: "Identification no.", manufacturer: "Country/company of make", lifeYears: "Estimated life (years)", condition: "Condition",
+  receiver: "Received by", inStock: "In stock", toOffice: "Receiving office", method: "Disposal method", buyer: "Buyer", saleAmount: "Sale amount",
+  txnDescription: "Transaction", supportingDocs: "Supporting documents", txnAmount: "Transaction amount", decisionMaker: "Deciding officer",
+  code: "Code", category: "Category", type: "Type", no: "No.", sn: "S.N.", status: "Status", name: "Name", post: "Post", holder: "Custodian", location: "Location",
+  fiscalYear: "Fiscal year", search: "Search", from: "From", to: "To", all: "All", newDoc: "New", save: "Save", cancel: "Cancel", edit: "Edit", print: "Print / PDF", excel: "Excel",
+  addRow: "Add row", removeRow: "Remove", subtotal: "Subtotal", vat: "VAT", grandTotal: "Grand total", empty: "Nothing here yet.",
+  approve: "Approve", recommend: "Recommend", confirmBudget: "Confirm budget", returnDoc: "Send back", reverse: "Reverse", cancelDoc: "Cancel document", reason: "Reason",
+  home: "Home", items: "Item master", assets: "Assets & custody", inspection: "Physical verification", reports: "Reports", audit: "Audit log", users: "Users", settings: "Settings", logout: "Sign out", login: "Sign in",
+  totalItems: "Items", totalValue: "Stock value", pending: "Pending approval", lowStock: "Low stock", email: "Email", password: "Password",
+  statuses: { DRAFT: "Draft", RECOMMENDED: "Recommended", APPROVED: "Approved", REVERSED: "Reversed", CANCELLED: "Cancelled" },
+  sources: { PURCHASE: "Purchase", TRANSFER_IN: "Transfer in", GRANT: "Grant", DONATION: "Donation", OTHER: "Other", OPENING: "Opening balance" },
+  methods: { AUCTION: "Auction sale", WRITE_OFF: "Write-off" },
+  conditions: { WORKING: "Working", NEEDS_REPAIR: "Needs repair", DAMAGED: "Damaged", TO_AUCTION: "To be auctioned" },
+  assetStatuses: { ACTIVE: "In office", TRANSFERRED: "Transferred", DISPOSED: "Disposed", REVERSED: "Reversed" },
+  roles: { ADMIN: "Admin", STOREKEEPER: "Storekeeper", REQUESTER: "Requester", RECOMMENDER: "Recommender", APPROVER: "Approver", FINANCE: "Finance", AUDITOR: "Auditor" },
+  levels: { FEDERAL: "Federal", PROVINCE: "Province", LOCAL: "Local level" },
+  issueMethods: { FIFO: "First in, first out (FIFO)", WEIGHTED_AVERAGE: "Weighted average" },
+};
+export default en;
