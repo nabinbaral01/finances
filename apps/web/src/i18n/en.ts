@@ -33,6 +33,10 @@ const en: typeof ne = {
     noHeads: 'No income heads for this source — add them in Settings › Accounts/heads.', narration: 'Amount received for {{head}}', verifyCodes: 'Revenue codes of the income heads are provisional — verify them against the office books.',
   },
   side: { DR: 'Dr', CR: 'Cr' },
+  letter: {
+    who: 'Who to include', everyone: 'Everyone with a bank account', onlyBank: 'Only {{bank}}', signName: 'Signed by', signPost: 'Post', subject: 'Subject', body: 'Text', showTotal: 'Show the total', print: 'Print letter', saved: 'Letter saved',
+    noAccount: 'No account number, so not in the letter: {{names}}', noSalary: 'No salary is entered for {{month}} yet. Enter it in the "Month" tab first.',
+  },
   rp: {
     title: 'Receipts and Payments Account', side: 'income side', receipts: 'Receipts', payments: 'Payments', sn: 'S.N.', particulars: 'Particulars', amount: 'Amount Rs.',
     opening: 'Opening balance (bank)', openingCash: 'Opening balance (cash)', closing: 'Bank balance', closingCash: 'Cash balance', totalReceipts: 'Total receipts', totalPayments: 'Total payments',
@@ -56,7 +60,7 @@ const en: typeof ne = {
   },
   salary: {
     title: 'Salary', desc: 'Salaries of everyone who works here', alone: 'Only a salary record: nothing here goes into vouchers, the budget or the cash book.',
-    tab_month: 'Month', tab_person: 'One person', tab_year: 'Whole year', tab_workers: 'Workers', tab_categories: 'Categories',
+    tab_month: 'Month', tab_letter: 'Letter to bank', order: 'Place in list', orderHint: 'Names in the bank letter follow this order.', tab_person: 'One person', tab_year: 'Whole year', tab_workers: 'Workers', tab_categories: 'Categories',
     start: 'No workers yet. Add the people who work here first.', addWorker: 'Add worker', addCategory: 'Add category', category: 'Category', categoryName: 'Category name', categoryHint: 'e.g. Permanent, Contract, Daily wage, Security, Cleaner',
     worker: 'Worker', workersCount: 'Workers', people: '{{n}} people', perMonth: 'per month', left: 'Left', working: 'Works here now', joined: 'Started on', accountNo: 'Account no.',
     month: 'Month', sn: 'S.N.', post: 'Post / work', monthly: 'Monthly salary', monthlyHint: 'Used for months entered from now on. Months already entered do not change.', basic: 'Salary', allowance: 'Allowance / extra', deduction: 'Deduction', net: 'Net salary', paidOn: 'Paid on', paidOnHint: 'Leave empty if not paid yet.', note: 'Remarks',

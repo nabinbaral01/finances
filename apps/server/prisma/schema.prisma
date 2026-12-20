@@ -461,7 +461,9 @@ model SalaryWorker {
   phone      String         @default("")
   address    String         @default("")
   bankName   String         @default("")
+  bankBranch String         @default("")
   accountNo  String         @default("")
+  sortOrder  Int            @default(0) // place in the lists and the bank letter
   monthly    BigInt         @default(0) // usual monthly salary; each month keeps its own amount
   joinedBs   String         @default("")
   note       String         @default("")
@@ -487,6 +489,18 @@ model SalaryEntry {
 
   @@unique([workerId, bsYear, bsMonth])
   @@index([orgId, bsYear, bsMonth])
+}
+
+/// The letter asking the bank to pay a month's salaries: its wording, kept so it can be printed again.
+model SalaryLetter {
+  id        String   @id @default(uuid())
+  orgId     String
+  bsYear    Int
+  bsMonth   Int
+  data      Json
+  updatedAt DateTime @updatedAt
+
+  @@unique([orgId, bsYear, bsMonth])
 }
 
 /// One correction of a finalised voucher. No relation: the history stays while the voucher is in the recycle bin.

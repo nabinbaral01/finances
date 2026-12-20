@@ -9,11 +9,13 @@ import { useFmt } from '../lib/prefs';
 import type { Money } from '../lib/types';
 import { Breadcrumb } from '../components/Layout';
 import { BsDateInput } from '../components/BsDateInput';
+import { BankFields } from '../components/BankFields';
+import { SalaryLetter } from '../components/SalaryLetter';
 import { Badge, Button, Card, Combobox, Confirm, cx, Empty, ErrorBox, Field, Input, Modal, PageTitle, Select, Spinner, Textarea } from '../components/ui';
 import { PrintFooter, ReportHeader } from './Reports';
 
 interface Category { id: string; name: string }
-interface Worker { id: string; categoryId: string; name: string; post: string; phone: string; address: string; bankName: string; accountNo: string; monthly: Money; joinedBs: string; note: string; active: boolean }
+interface Worker { id: string; categoryId: string; name: string; post: string; phone: string; address: string; bankName: string; bankBranch: string; accountNo: string; sortOrder: number; monthly: Money; joinedBs: string; note: string; active: boolean }
 interface Entry { id: string; workerId: string; bsYear: number; bsMonth: number; basic: Money; allowance: Money; deduction: Money; paidOn: string; note: string }
 type Month = { y: number; m: number };
 
@@ -26,7 +28,7 @@ const soft = (s: string) => {
     return 0n;
   }
 };
-const TABS = ['month', 'person', 'year', 'workers', 'categories'] as const;
+const TABS = ['month', 'letter', 'person', 'year', 'workers', 'categories'] as const;
 
 /** Busy/error state for one change; refreshes the salary data afterwards. */
 function useChange() {
@@ -91,6 +93,7 @@ export default function SalaryPage() {
           {data.write && <Button onClick={() => setTab('workers')}>{t('salary.addWorker')}</Button>}
         </Card>
       ) : tab === 'month' ? <MonthTab {...data} openPerson={openPerson} />
+        : tab === 'letter' ? <LetterTab {...data} />
         : tab === 'person' ? <PersonTab {...data} id={person || data.workers[0].id} setId={setPerson} />
         : tab === 'year' ? <YearTab {...data} openPerson={openPerson} />
         : tab === 'workers' ? <WorkersTab {...data} openPerson={openPerson} />
@@ -324,6 +327,40 @@ function EntryForm({ worker, entry, mon, title, onClose }: { worker: Worker; ent
   );
 }
 
+/** The bank letter of a month: everyone whose salary is entered, in the order of the workers' list. */
+function LetterTab({ workers, entries, startYear, write }: Data) {
+  const { t } = useTranslation();
+  const label = useMonths();
+  const months = fiscalMonths(startYear);
+  const has = (x: Month) => entries.some((e) => e.bsYear === x.y && e.bsMonth === x.m);
+  const today = parseBs(todayBs());
+  // The latest month with salaries, else the present one.
+  const [i, setI] = useState(() => {
+    const filled = months.map(has).lastIndexOf(true);
+    return filled >= 0 ? filled : Math.max(0, months.findIndex((x) => x.y === today.y && x.m === today.m));
+  });
+  const mon = months[i];
+  const of = new Map(entries.filter((e) => e.bsYear === mon.y && e.bsMonth === mon.m).map((e) => [e.workerId, e]));
+  const rows = [...workers].sort((a, b) => a.sortOrder - b.sortOrder).flatMap((w) => {
+    const e = of.get(w.id);
+    return e ? [{ id: w.id, name: w.name, accountNo: w.accountNo, bankName: w.bankName, bankBranch: w.bankBranch, net: netOf(e) }] : [];
+  });
+  return (
+    <div className="space-y-4">
+      <Field label={t('salary.month')} className="no-print w-52">
+        <Select value={i} onChange={(e) => setI(Number(e.target.value))}>
+          {months.map((x, k) => (
+            <option key={k} value={k}>
+              {label(x)} {has(x) ? '✓' : ''}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <SalaryLetter key={`${mon.y}.${mon.m}`} y={mon.y} m={mon.m} rows={rows} write={write} />
+    </div>
+  );
+}
+
 /** One worker's whole year, month by month. */
 function PersonTab({ categories, workers, entries, startYear, write, id, setId }: Data & { id: string; setId: (id: string) => void }) {
   const { t } = useTranslation();
@@ -334,7 +371,7 @@ function PersonTab({ categories, workers, entries, startYear, write, id, setId }
   const of = (x: Month) => entries.find((e) => e.workerId === w.id && e.bsYear === x.y && e.bsMonth === x.m);
   const mine = fiscalMonths(startYear).flatMap((x) => of(x) ?? []);
   const sum = (f: (e: Entry) => bigint, list = mine) => list.reduce((a, e) => a + f(e), 0n);
-  const facts = [categories.find((c) => c.id === w.categoryId)?.name, w.post, w.phone, w.address, [w.bankName, digits(w.accountNo)].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+  const facts = [categories.find((c) => c.id === w.categoryId)?.name, w.post, w.phone, w.address, [w.bankName, w.bankBranch, digits(w.accountNo)].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
   return (
     <div className="space-y-4">
       <div className="no-print max-w-md">
@@ -468,7 +505,7 @@ function YearTab({ categories, workers, entries, startYear, openPerson }: Data &
   );
 }
 
-const blank = { categoryId: '', name: '', post: '', phone: '', address: '', bankName: '', accountNo: '', monthly: '', joinedBs: '', note: '', active: true };
+const blank = { categoryId: '', name: '', post: '', phone: '', address: '', bankName: '', bankBranch: '', accountNo: '', order: '', monthly: '', joinedBs: '', note: '', active: true };
 
 function WorkersTab({ categories, workers, write, openPerson }: Data & { openPerson: (id: string) => void }) {
   const { t } = useTranslation();
@@ -515,7 +552,7 @@ function WorkersTab({ categories, workers, write, openPerson }: Data & { openPer
                     <div className="text-xs text-subtle">{[w.post, digits(w.phone), w.address].filter(Boolean).join(' · ')}</div>
                   </td>
                   <td className="px-4 py-2 text-subtle">
-                    {w.bankName} {digits(w.accountNo)}
+                    {[w.bankName, w.bankBranch].filter(Boolean).join(', ')} {digits(w.accountNo)}
                   </td>
                   <td className="px-4 py-2 text-right tabular-nums">
                     {money(w.monthly)}
@@ -553,11 +590,12 @@ const NEW = '__new__';
 function WorkerForm({ categories, initial, category, onClose }: { categories: Category[]; initial?: Worker; category: string; onClose: () => void }) {
   const { t } = useTranslation();
   const s = useChange();
-  const [f, setF] = useState({ ...blank, categoryId: category || categories[0]?.id || NEW, ...(initial ?? {}) });
+  const [f, setF] = useState({ ...blank, categoryId: category || categories[0]?.id || NEW, ...(initial ?? {}), order: initial ? String(initial.sortOrder) : '' });
   const [fresh, setFresh] = useState('');
   const d = useChange();
   const [removing, setRemoving] = useState<Category | null>(null);
-  const text = (k: 'name' | 'post' | 'phone' | 'address' | 'bankName' | 'accountNo', label: string) => (
+  const order = Number(toLatinDigits(f.order).trim() || NaN);
+  const text = (k: 'name' | 'post' | 'phone' | 'address' | 'accountNo', label: string) => (
     <Field required={k === 'name'} label={label}>
       <Input autoFocus={k === 'name'} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
     </Field>
@@ -570,7 +608,7 @@ function WorkerForm({ categories, initial, category, onClose }: { categories: Ca
         categoryId = (await post<Category>('/salary/categories', { name: fresh })).id;
         setF((x) => ({ ...x, categoryId })); // if the worker is then refused, a second try must not add it again
       }
-      const body = { categoryId, name: f.name, post: f.post, phone: toLatinDigits(f.phone), address: f.address, bankName: f.bankName, accountNo: toLatinDigits(f.accountNo), monthly: toLatinDigits(f.monthly), joinedBs: f.joinedBs, note: f.note, active: f.active };
+      const body = { categoryId, name: f.name, post: f.post, phone: toLatinDigits(f.phone), address: f.address, bankName: f.bankName.trim(), bankBranch: f.bankBranch.trim(), accountNo: toLatinDigits(f.accountNo).replace(/\s+/g, ''), ...(Number.isInteger(order) ? { sortOrder: order } : {}), monthly: toLatinDigits(f.monthly), joinedBs: f.joinedBs, note: f.note, active: f.active };
       return initial ? patch(`/salary/workers/${initial.id}`, body) : post('/salary/workers', body);
     });
     if (ok) onClose();
@@ -607,8 +645,11 @@ function WorkerForm({ categories, initial, category, onClose }: { categories: Ca
         {text('post', t('salary.post'))}
         {text('phone', t('payeeForm.phone'))}
         {text('address', t('payeeForm.address'))}
-        {text('bankName', t('payeeForm.bankName'))}
+        <BankFields bankName={f.bankName} bankBranch={f.bankBranch} onChange={(b) => setF((x) => ({ ...x, ...b }))} />
         {text('accountNo', t('salary.accountNo'))}
+        <Field label={t('salary.order')} hint={t('salary.orderHint')}>
+          <Input inputMode="numeric" value={f.order} onChange={(e) => setF({ ...f, order: e.target.value })} />
+        </Field>
         <Field label={t('salary.joined')}>
           <BsDateInput value={f.joinedBs} onChange={(joinedBs) => setF({ ...f, joinedBs })} />
         </Field>

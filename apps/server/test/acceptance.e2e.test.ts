@@ -970,6 +970,26 @@ describe('प्राप्ति तथा भुक्तानी हिस�
   });
 });
 
+test('salary letter: workers keep their order and branch; a letter is saved per month and starts the next one', async () => {
+  const c = (await as('lekha').post('/salary/categories', { name: 'पत्र' })).body;
+  const add = async (name: string, more: object = {}) => (await as('lekha').post('/salary/workers', { name, categoryId: c.id, monthly: '39332', bankName: 'परीक्षण बैंक', bankBranch: 'ताप्लेजुङ', accountNo: '1370943696100010', ...more })).body;
+  const made = [await add('सन्तोष'), await add('नविन'), await add('अमित')];
+  const names = async () => (await as('lekha').get('/salary')).body.workers.map((w: { name: string }) => w.name);
+  expect(await names()).toEqual(['सन्तोष', 'नविन', 'अमित']); // as entered, not by alphabet
+  await as('lekha').patch(`/salary/workers/${made[2].id}`, { name: 'अमित', categoryId: c.id, monthly: '39332', sortOrder: 0 }).expect(200);
+  expect(await names()).toEqual(['अमित', 'सन्तोष', 'नविन']);
+  expect((await as('lekha').get('/banks')).body).toContainEqual({ bankName: 'परीक्षण बैंक', bankBranch: 'ताप्लेजुङ' });
+
+  const data = { refNo: '०८२।८३', dispatchNo: '12', dateBs: '2082.08.25', bankName: 'परीक्षण बैंक', bankBranch: 'ताप्लेजुङ', subject: 'तलब जम्मा सम्बन्धमा ।', body: 'मंसिर महिनाको तलब', only: '', total: true, signName: 'क', signPost: 'ख' };
+  expect((await as('auditor').put('/salary/letter', { y: 2082, m: 8, data })).status).toBe(403);
+  for (const subject of ['पहिलो', data.subject]) await as('lekha').put('/salary/letter', { y: 2082, m: 8, data: { ...data, subject } }).expect(200);
+  expect((await as('auditor').get('/salary/letter?y=2082&m=8')).body).toEqual({ saved: data, last: null });
+  expect((await as('lekha').get('/salary/letter?y=2083&m=1')).body).toEqual({ saved: null, last: { m: 8, data } });
+  expect((await as('lekha').get('/salary/letter?y=2082&m=7')).body).toEqual({ saved: null, last: null });
+  for (const w of made) await as('lekha').del(`/salary/workers/${w.id}`).expect(200);
+  await as('lekha').del(`/salary/categories/${c.id}`).expect(200);
+});
+
 // Last on purpose: it leaves the shared bank account below zero.
 test('a payment above the bank balance can be finalised once confirmed, and the confirmation is audited', async () => {
   const amount = '999999999';

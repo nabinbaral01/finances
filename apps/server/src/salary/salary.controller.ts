@@ -13,8 +13,11 @@ const date = z.union([zBsDate, z.literal('')]);
 const month = z.object({ y: z.coerce.number().int(), m: z.coerce.number().int().min(1).max(12) }).refine((x) => isValidBs({ y: x.y, m: x.m, d: 1 }), 'E_DATE_INVALID');
 const categorySchema = z.object({ name: str(100).min(1) });
 const workerSchema = z.object({
-  categoryId: z.string().uuid(), name: str().min(1), post: str().default(''), phone: str(50).default(''), address: str().default(''), bankName: str().default(''), accountNo: str(50).default(''),
+  categoryId: z.string().uuid(), name: str().min(1), post: str().default(''), phone: str(50).default(''), address: str().default(''), bankName: str().default(''), bankBranch: str().default(''), sortOrder: z.number().int().min(0).max(100000).optional(), accountNo: str(50).default(''),
   monthly: money, joinedBs: date.default(''), note: str(1000).default(''), active: z.boolean().default(true),
+});
+const letterSchema = z.object({
+  refNo: str(50), dispatchNo: str(50), dateBs: date, bankName: str(), bankBranch: str(), subject: str(300), body: str(3000), only: str(), total: z.boolean(), signName: str(), signPost: str(),
 });
 const entrySchema = z.object({ workerId: z.string().uuid(), basic: money, allowance: money, deduction: money, paidOn: date, note: str(1000).default('') });
 
@@ -27,7 +30,7 @@ export class SalaryController {
   async all(@CurrentActor() a: Actor) {
     const [categories, workers] = await Promise.all([
       this.prisma.salaryCategory.findMany({ where: { orgId: a.orgId }, orderBy: { createdAt: 'asc' } }),
-      this.prisma.salaryWorker.findMany({ where: { orgId: a.orgId }, orderBy: [{ active: 'desc' }, { name: 'asc' }] }),
+      this.prisma.salaryWorker.findMany({ where: { orgId: a.orgId }, orderBy: [{ active: 'desc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }] }),
     ]);
     return { categories, workers };
   }
@@ -49,6 +52,29 @@ export class SalaryController {
   entries(@CurrentActor() a: Actor, @Query() q: unknown) {
     const { startYear } = parse(z.object({ startYear: z.coerce.number().int().min(2000).max(2100) }), q);
     return this.prisma.salaryEntry.findMany({ where: { orgId: a.orgId, OR: fiscalMonths(startYear).map(({ y, m }) => ({ bsYear: y, bsMonth: m })) } });
+  }
+
+  /** The bank letter of a month if it was saved, and the latest earlier one to start a new letter from. */
+  @Get('letter')
+  async letter(@CurrentActor() a: Actor, @Query() q: unknown) {
+    const { y, m } = parse(month, q);
+    const saved = await this.prisma.salaryLetter.findUnique({ where: { orgId_bsYear_bsMonth: { orgId: a.orgId, bsYear: y, bsMonth: m } } });
+    const last = saved ? null : await this.prisma.salaryLetter.findFirst({ where: { orgId: a.orgId, OR: [{ bsYear: { lt: y } }, { bsYear: y, bsMonth: { lt: m } }] }, orderBy: [{ bsYear: 'desc' }, { bsMonth: 'desc' }] });
+    return { saved: saved?.data ?? null, last: last && { m: last.bsMonth, data: last.data } };
+  }
+
+  @Roles('SUPER_ADMIN', 'ACCOUNTANT')
+  @Put('letter')
+  saveLetter(@CurrentActor() a: Actor, @Body() body: unknown) {
+    const { y, m } = parse(month, body);
+    const { data } = parse(z.object({ data: letterSchema }), body);
+    return this.prisma.$transaction(async (tx) => {
+      const where = { orgId_bsYear_bsMonth: { orgId: a.orgId, bsYear: y, bsMonth: m } };
+      const before = await tx.salaryLetter.findUnique({ where });
+      const after = await tx.salaryLetter.upsert({ where, create: { orgId: a.orgId, bsYear: y, bsMonth: m, data }, update: { data } });
+      await this.audit.record(tx, a, before ? 'UPDATE' : 'CREATE', 'SalaryLetter', after.id, before ?? undefined, after);
+      return { ok: true };
+    });
   }
 
   @Roles('SUPER_ADMIN', 'ACCOUNTANT')
@@ -94,7 +120,9 @@ export class SalaryController {
     const p = parse(workerSchema, body);
     return this.prisma.$transaction(async (tx) => {
       await this.category(tx, a, p.categoryId);
-      const w = await tx.salaryWorker.create({ data: { ...p, orgId: a.orgId } });
+      // New people go to the end of the list unless a place is given.
+      const last = await tx.salaryWorker.aggregate({ where: { orgId: a.orgId }, _max: { sortOrder: true } });
+      const w = await tx.salaryWorker.create({ data: { ...p, sortOrder: p.sortOrder ?? (last._max.sortOrder ?? 0) + 1, orgId: a.orgId } });
       await this.audit.record(tx, a, 'CREATE', 'SalaryWorker', w.id, undefined, w);
       return w;
     });

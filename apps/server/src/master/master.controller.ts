@@ -255,7 +255,7 @@ export class MasterController {
   @Get('banks')
   async banks(@CurrentActor() a: Actor) {
     const q = { where: { orgId: a.orgId, bankName: { not: '' } }, distinct: ['bankName' as const, 'bankBranch' as const], select: { bankName: true, bankBranch: true } };
-    const all = [...(await this.prisma.payee.findMany(q)), ...(await this.prisma.ledgerAccount.findMany(q))];
+    const all = [...(await this.prisma.payee.findMany(q)), ...(await this.prisma.ledgerAccount.findMany(q)), ...(await this.prisma.salaryWorker.findMany(q))];
     return all.sort((x, y) => x.bankName.localeCompare(y.bankName) || x.bankBranch.localeCompare(y.bankBranch));
   }
 
