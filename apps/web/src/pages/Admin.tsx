@@ -1095,7 +1095,7 @@ export function AuditPage() {
           <div className="w-56">
             <Select value={entity} onChange={(e) => (setEntity(e.target.value), setPage(1))}>
               <option value="">{t('common.all')}</option>
-              {['Voucher', 'User', 'Payee', 'BudgetEntry', 'OpeningBalance', 'TaxRule', 'LedgerAccount', 'Organization', 'FiscalYear', 'CashBook', 'BudgetStatement', 'VoucherCounter', 'RecycleBin'].map((e) => (
+              {['Voucher', 'User', 'Payee', 'BudgetEntry', 'OpeningBalance', 'TaxRule', 'LedgerAccount', 'Organization', 'FiscalYear', 'CashBook', 'BudgetStatement', 'ReceiptsPayments', 'VoucherCounter', 'RecycleBin'].map((e) => (
                 <option key={e}>{e}</option>
               ))}
             </Select>

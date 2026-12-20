@@ -33,6 +33,13 @@ const en: typeof ne = {
     noHeads: 'No income heads for this source — add them in Settings › Accounts/heads.', narration: 'Amount received for {{head}}', verifyCodes: 'Revenue codes of the income heads are provisional — verify them against the office books.',
   },
   side: { DR: 'Dr', CR: 'Cr' },
+  rp: {
+    title: 'Receipts and Payments Account', side: 'income side', receipts: 'Receipts', payments: 'Payments', sn: 'S.N.', particulars: 'Particulars', amount: 'Amount Rs.',
+    opening: 'Opening balance (bank)', openingCash: 'Opening balance (cash)', closing: 'Bank balance', closingCash: 'Cash balance', totalReceipts: 'Total receipts', totalPayments: 'Total payments',
+    RECURRENT: 'Recurrent', CAPITAL: 'Capital', RECURRENT_total: 'Total recurrent expenditure', CAPITAL_total: 'Total capital expenditure', expenseTotal: 'Total expenditure (recurrent + capital)',
+    TDS_PAYABLE_in: 'Tax withheld, not yet deposited', TDS_PAYABLE_out: 'Tax deposited for an earlier period', ADVANCE_in: 'Earlier advances settled', ADVANCE_out: 'Advances not yet settled',
+    balanced: 'Both sides are equal', notBalanced: 'The two sides are not equal', budget: 'FY {{fy}} {{source}} {{nature}} budget: Rs. {{amount}}', budgetTotal: 'FY {{fy}} total recurrent and capital budget: Rs. {{amount}}',
+  },
   advance: {
     give: 'Give advance', settle: 'Settle', register: 'Advance register', holder: 'Person taking the advance', chooseHolder: 'Choose the person...', amount: 'Advance amount', purpose: 'Purpose', given: 'Given', left: 'Still to settle', due: 'Settle by', dueHint: 'After this date it is shown as overdue.',
     head: 'For which expense head', headHint: 'Optional. It is filled in when settling.', giveHelp: 'An advance is not an expense yet: it goes to the Advance account. It becomes an expense when the bills are settled. Write the purpose in the description.',

@@ -6,10 +6,11 @@ import { Home, Login, SourcePage } from './pages/Home';
 import VoucherEntry from './pages/VoucherEntry';
 import CorrectVoucher from './pages/CorrectVoucher';
 import { VoucherList, VoucherView } from './pages/Vouchers';
-import { BudgetStatement, CashBook, ConsolidatedCashBook, FundDashboard, NextPhase, SourceCashBook, TdsPage } from './pages/Reports';
+import { BudgetStatement, CashBook, ConsolidatedCashBook, FundDashboard, SourceCashBook, TdsPage } from './pages/Reports';
 import Admin, { AuditPage } from './pages/Admin';
 import IncomePage from './pages/Income';
 import SalaryPage from './pages/Salary';
+import { ReceiptsPayments } from './pages/ReceiptsPayments';
 import { AdvancesPage } from './pages/Advances';
 import { ConsolidatedGeneralLedger, ConsolidatedTabs, ConsolidatedTrialBalance, GeneralLedger, TrialBalance } from './pages/Ledger';
 
@@ -38,7 +39,7 @@ export default function App() {
           <Route path="budget-statement" element={<BudgetStatement />} />
           <Route path="tds" element={<TdsPage />} />
           <Route path="advance" element={<AdvancesPage />} />
-          <Route path="reports" element={<NextPhase titleKey="nav.reports" />} />
+          <Route path="reports" element={<ReceiptsPayments />} />
         </Route>
         {(can.admin || user.role === 'AUDITOR') && (
           <>

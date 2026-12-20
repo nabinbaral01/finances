@@ -24,6 +24,13 @@ export class ReportsController {
     return this.svc.cashBook(a, { source: parse(z.enum(['INTERNAL', 'GRANT']), source) }, p.fy, p.from, p.to);
   }
 
+  /** प्राप्ति तथा भुक्तानी हिसाब of आन्तरिक or अनुदान; nature narrows it to one fund. */
+  @Get('receipts-payments/:source')
+  receiptsPayments(@CurrentActor() a: Actor, @Param('source') source: string, @Query() q: unknown) {
+    const p = parse(rangeQuery.extend({ nature: z.enum(['CAPITAL', 'RECURRENT']).optional() }), q);
+    return this.svc.receiptsPayments(a, parse(z.enum(['INTERNAL', 'GRANT']), source), p.fy, { nature: p.nature, fromBs: p.from, toBs: p.to });
+  }
+
   /** Consolidated bank-cash book of all 4 funds (true balance of the shared bank account). */
   @Roles('SUPER_ADMIN', 'AUDITOR')
   @Get('cash-book')

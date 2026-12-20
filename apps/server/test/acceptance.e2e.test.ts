@@ -920,6 +920,56 @@ describe('पेस्की', () => {
   });
 });
 
+describe('प्राप्ति तथा भुक्तानी हिसाब', () => {
+  type Item = { kind: string; nameNe: string; amount: string };
+  type R = { opening: { bank: string; cash: string }; income: Item[]; otherReceipts: Item[]; otherPayments: Item[]; expenses: { nature: string; items: Item[]; total: string }[]; expenseTotal: string; closing: { bank: string; cash: string }; totalReceipts: string; totalPayments: string; budgets: { nature: string; amount: string }[] };
+  const report = async (source: string, year: string, more = '', who = 'lekha') => (await as(who).get(`/reports/receipts-payments/${source}?fy=${year}${more}`)).body as R;
+
+  /** The office's own sheet for आ.व. 2083/84, entered as vouchers: every figure and both totals must come out the same. */
+  test("the office's paper of 2083/84 to the paisa", async () => {
+    const y = (await as('admin').post('/fiscal-years', { startYear: 2083 })).body.id as string;
+    const accounts = (await as('admin').get('/accounts')).body as { id: string; kind: string; nameNe: string; nature: string }[];
+    const id = (nameNe: string, kind = 'EXPENSE') => accounts.find((a) => a.kind === kind && a.nameNe === nameNe)!.id;
+    const bank = head.BANK;
+    const post = async (f: string, dr: string, cr: string, amount: string) => {
+      const c = await as('admin').post(`/funds/${f}/vouchers`, { dateBs: '2083.06.15', narration: 'x', mode: 'MANUAL', lines: [{ side: 'DR', accountId: dr, amount }, { side: 'CR', accountId: cr, amount }] });
+      const a = await as('admin').post(`/vouchers/${c.body.id}/approve`, { budgetOverrideReason: 'परीक्षण', allowNegative: true });
+      if (a.status !== 201) throw new Error(JSON.stringify([c.body, a.body]));
+    };
+    expect((await as('admin').post('/opening-balances', { fundId: fund, accountId: bank, dateBs: '2083.04.01', amount: '11085692.56' })).status).toBe(201);
+    for (const [f, amount, a] of [[fund, '44550000', id('कार्यालय संचालन')], [capitalFund, '25000000', id('खानेपानी संरचना निर्माण')]]) await as('admin').post('/budget-entries', { fiscalYearId: y, fundId: f, type: 'APPROPRIATION', accountId: a, amount, note: 'विनियोजन' }).expect(201);
+    for (const [n, amount] of [['दान, भेटी तथा चढावा', '3326650'], ['विविध आम्दानी', '361260.94'], ['बैंक ब्याज', '70068.06']]) await post(fund, bank, id(n, 'REVENUE'), amount);
+    for (const [n, amount] of [['सेवा करार/ज्यालादारी शुल्क', '1191281'], ['अतिथि सत्कार', '499008'], ['कार्यालय संचालन', '36090'], ['सुरक्षाकर्मी खाजा खर्च', '198000'], ['पाथीभरा मन्दिर पर्व पूजा', '200000'], ['पर्व मेला महोत्सव', '116680'], ['विविध खर्च', '10760.21']]) await post(fund, id(n), bank, amount);
+    await post(capitalFund, id('खानेपानी संरचना निर्माण'), bank, '910066');
+
+    const r = await report('INTERNAL', y);
+    expect(r.opening).toEqual({ bank: '11085692.56', cash: '0.00' });
+    expect(r.income.map((i) => i.amount).sort()).toEqual(['3326650.00', '361260.94', '70068.06'].sort());
+    expect(r.expenses.map((g) => [g.nature, g.items.length, g.total])).toEqual([['RECURRENT', 7, '2251819.21'], ['CAPITAL', 1, '910066.00']]);
+    expect(r).toMatchObject({ expenseTotal: '3161885.21', closing: { bank: '11681786.35' }, totalReceipts: '14843671.56', totalPayments: '14843671.56', otherReceipts: [], otherPayments: [] });
+    expect(r.budgets).toEqual([{ nature: 'RECURRENT', amount: '44550000.00' }, { nature: 'CAPITAL', amount: '25000000.00' }]);
+  });
+
+  test('with tax, contingency, advances and any dates both sides agree, and the bank is the cash book\'s', async () => {
+    const cents = (x: string) => BigInt(x.replace('.', ''));
+    for (const source of ['INTERNAL', 'GRANT'])
+      for (const dates of ['', '&from=2082.06.01', '&to=2083.03.12', '&from=2082.05.10&to=2082.11.20']) {
+        const r = await report(source, fy, dates, 'auditor');
+        const book = (await as('auditor').get(`/reports/cash-book/source/${source}?fy=${fy}${dates}`)).body;
+        expect(r.totalReceipts).toBe(r.totalPayments);
+        expect(r.opening).toEqual({ bank: book.opening.bank, cash: book.opening.cash });
+        expect(r.closing).toEqual(book.closing);
+        expect(r.expenseTotal).toBe(book.totals.budgetExpense);
+        const parts = [await report(source, fy, `&nature=CAPITAL${dates}`), await report(source, fy, `&nature=RECURRENT${dates}`)];
+        for (const p of parts) expect(p.totalReceipts).toBe(p.totalPayments);
+        expect(parts.reduce((s, p) => s + cents(p.closing.bank), 0n)).toBe(cents(r.closing.bank));
+      }
+    const whole = await report('INTERNAL', fy);
+    expect([...whole.otherReceipts, ...whole.otherPayments].map((i) => i.kind)).toEqual(expect.arrayContaining(['TDS_PAYABLE', 'ADVANCE']));
+    expect((await as('lekha').get(`/reports/receipts-payments/OTHER?fy=${fy}`)).status).toBe(400);
+  });
+});
+
 // Last on purpose: it leaves the shared bank account below zero.
 test('a payment above the bank balance can be finalised once confirmed, and the confirmation is audited', async () => {
   const amount = '999999999';

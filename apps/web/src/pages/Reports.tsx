@@ -592,15 +592,4 @@ export function FundDashboard() {
   );
 }
 
-/** Menu items scheduled for the next delivery phase. */
-export function NextPhase({ titleKey }: { titleKey: string }) {
-  const { t } = useTranslation();
-  return (
-    <div>
-      <FundCrumb page={t(titleKey)} />
-      <PageTitle>{t(titleKey)}</PageTitle>
-      <Card className="p-8 text-center text-subtle">{t('common.comingSoon')}</Card>
-    </div>
-  );
-}
 

@@ -13,6 +13,8 @@ function add(a: Cols, b: Cols) {
   for (const k of Object.keys(a) as (keyof Cols)[]) a[k] += b[k];
 }
 
+const sum = (items: { amount: bigint }[]) => items.reduce((s, i) => s + i.amount, 0n);
+
 @Injectable()
 export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -81,6 +83,58 @@ export class ReportsService {
       months,
       totals: grand,
       closing: { cash, bank },
+    };
+  }
+
+  /**
+   * प्राप्ति तथा भुक्तानी हिसाब of a source (or one of its funds): everything that came in against everything that went
+   * out. Expenses are shown in full, as on the paper, so what was withheld from them but not yet handed over (tax,
+   * contingency) stands on the receipts side, and advances not settled on the payments side. Both sides are derived
+   * from the same balanced vouchers, so they always agree.
+   */
+  async receiptsPayments(actor: Actor, source: 'INTERNAL' | 'GRANT', fiscalYearId: string, opts: { nature?: 'CAPITAL' | 'RECURRENT'; fromBs?: string; toBs?: string } = {}) {
+    const { fy } = await this.scope(actor, null, fiscalYearId);
+    const funds = await this.prisma.fund.findMany({ where: { orgId: actor.orgId, source, ...(opts.nature ? { nature: opts.nature } : {}) } });
+    const ids = funds.map((f) => f.id);
+    const fromAd = opts.fromBs ? adDate(opts.fromBs) : undefined;
+    const toAd = opts.toBs ? adDate(opts.toBs) : undefined;
+    const accounts = await this.prisma.ledgerAccount.findMany({ where: { orgId: actor.orgId }, orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }] });
+    const money = (kind: 'BANK' | 'CASH', m: Map<string, bigint>) => accounts.reduce((s, a) => (a.kind === kind ? s + (m.get(a.id) ?? 0n) : s), 0n);
+
+    const open = await openings(this.prisma, fy.id, ids);
+    const before = fromAd ? await netByAccount(this.prisma, fy.id, ids, { kinds: ['BANK', 'CASH'], toAd: new Date(fromAd.getTime() - 86400000) }) : new Map<string, bigint>();
+    const net = await netByAccount(this.prisma, fy.id, ids, { fromAd, toAd });
+    const opening = { bank: money('BANK', open) + money('BANK', before), cash: money('CASH', open) + money('CASH', before) };
+    const closing = { bank: opening.bank + money('BANK', net), cash: opening.cash + money('CASH', net) };
+
+    type Item = { accountId: string; kind: string; nameNe: string; nameEn: string; amount: bigint };
+    const item = (a: (typeof accounts)[number], amount: bigint): Item => ({ accountId: a.id, kind: a.kind, nameNe: a.nameNe, nameEn: a.nameEn, amount });
+    const income: Item[] = [];
+    const otherReceipts: Item[] = [];
+    const otherPayments: Item[] = [];
+    for (const a of accounts) {
+      const n = net.get(a.id) ?? 0n; // DR − CR
+      if (n === 0n || a.kind === 'BANK' || a.kind === 'CASH' || a.kind === 'EXPENSE') continue;
+      if (a.kind === 'REVENUE') income.push(item(a, -n));
+      else if (n < 0n) otherReceipts.push(item(a, -n));
+      else otherPayments.push(item(a, n));
+    }
+    const expenses = (['RECURRENT', 'CAPITAL'] as const)
+      .filter((nature) => !opts.nature || opts.nature === nature)
+      .map((nature) => {
+        const items = accounts.filter((a) => a.kind === 'EXPENSE' && a.nature === nature && (net.get(a.id) ?? 0n) !== 0n).map((a) => item(a, net.get(a.id)!));
+        return { nature, items, total: sum(items) };
+      });
+    const expenseTotal = expenses.reduce((s, g) => s + g.total, 0n);
+    const budgets = [];
+    for (const g of expenses) {
+      const fund = funds.find((f) => f.nature === g.nature);
+      budgets.push({ nature: g.nature, amount: fund ? [...(await allocations(this.prisma, fy.id, fund.id)).values()].reduce((s, x) => s + x, 0n) : 0n });
+    }
+    return {
+      opening, income, otherReceipts, expenses, expenseTotal, otherPayments, closing, budgets,
+      totalReceipts: opening.bank + opening.cash + sum(income) + sum(otherReceipts),
+      totalPayments: expenseTotal + sum(otherPayments) + closing.bank + closing.cash,
     };
   }
 
