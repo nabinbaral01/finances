@@ -6,7 +6,7 @@ const en: typeof ne = {
   nav: {
     home: 'Home', INTERNAL: 'Internal', GRANT: 'Grant', CAPITAL: 'Capital expenditure', RECURRENT: 'Recurrent expenditure', INCOME: 'Income',
     dashboard: 'Dashboard', voucherEntry: 'Voucher Entry', voucherList: 'Voucher List', cashBook: 'Bank-Cash Book', generalLedger: 'General Ledger', trialBalance: 'Trial Balance', budgetLedger: 'Budget Ledger',
-    advance: 'Advance', tax: 'Tax (TDS)', budgetStatement: 'Budget Statement', reports: 'Reports', ministryReturn: 'Returned to ministry', admin: 'Settings', audit: 'Audit Trail',
+    advance: 'Advance', tax: 'Tax (TDS)', budgetStatement: 'Budget Statement', reports: 'Reports', admin: 'Settings', audit: 'Audit Trail',
     consolidated: 'All funds (consolidated)', logout: 'Log out',
   },
   sourceDesc: { INTERNAL: "Committee's own revenue", GRANT: 'Grants from government / other bodies' },
