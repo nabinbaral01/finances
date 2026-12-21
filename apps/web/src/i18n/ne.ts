@@ -4,7 +4,7 @@ const ne = {
   nav: {
     home: 'गृहपृष्ठ', INTERNAL: 'आन्तरिक', GRANT: 'अनुदान', CAPITAL: 'पूँजीगत खर्च', RECURRENT: 'चालु खर्च', INCOME: 'आम्दानी',
     dashboard: 'ड्यासबोर्ड', voucherEntry: 'भौचर प्रविष्टि', voucherList: 'भौचर सूची', cashBook: 'बैंक नगदी किताब', generalLedger: 'साधारण खाता', trialBalance: 'परीक्षण मौज्दात', budgetLedger: 'बजेट खाता',
-    advance: 'पेस्की', tax: 'कर (TDS)', budgetStatement: 'हिसाब विवरण', reports: 'प्रतिवेदन', admin: 'सेटिङ', audit: 'लेखाजोखा अभिलेख (Audit)',
+    advance: 'पेस्की', tax: 'कर (TDS)', budgetStatement: 'हिसाब विवरण', reports: 'प्रतिवेदन', ministryReturn: 'मन्त्रालय फिर्ता', admin: 'सेटिङ', audit: 'लेखाजोखा अभिलेख (Audit)',
     consolidated: 'सबै कोष (एकीकृत)', logout: 'बाहिर निस्कनुहोस्',
   },
   sourceDesc: { INTERNAL: 'समितिको आफ्नै आम्दानी', GRANT: 'सरकारी/अन्य निकायको अनुदान' },

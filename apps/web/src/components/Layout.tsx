@@ -129,6 +129,7 @@ const TABS = [
   ['tds', 'tax'],
   ['budget-statement', 'budgetStatement'],
   ['reports', 'reports'],
+  ['ministry-return', 'ministryReturn'],
 ] as const;
 
 /** Inside one of the 4 funds: sub-menu + breadcrumb context. */
