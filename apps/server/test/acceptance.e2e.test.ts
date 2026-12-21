@@ -1009,6 +1009,40 @@ test('contingency ledger: kept and spent amounts run to the balances of the pape
   expect(l).toMatchObject({ closing: '-273411.00', totals: { credit: '1042000.00', debit: '768589.00' } });
 });
 
+/** The office's तलबी भरपाई of मंसिर 2083: 27 people; tax 1% rounded up to the rupee. */
+test('salary bill: usual amounts and social security tax fill a month to the figures of the paper', async () => {
+  const c = (await as('lekha').post('/salary/categories', { name: 'भरपाई' })).body;
+  const paper: [number, number, number, number, number, number][] = [ // people, salary, allowance, total, tax, net
+    [1, 43689, 5000, 48689, 487, 48202], [3, 34730, 5000, 39730, 398, 39332], [7, 32902, 5000, 37902, 380, 37522], [15, 24702, 0, 24702, 248, 24454], [1, 24702, 2000, 26702, 268, 26434],
+  ];
+  const made: string[] = [];
+  const add = async (body: object) => made[made.push((await as('lekha').post('/salary/workers', { name: 'क', categoryId: c.id, ...body })).body.id) - 1];
+  for (const [n, monthly, allowance] of paper) for (let i = 0; i < n; i++) await add({ monthly: String(monthly), allowance: String(allowance) });
+  const free = await add({ monthly: '10000', incentive: '500', taxed: false });
+  const m = { y: 2083, m: 3 };
+  expect((await as('lekha').post('/salary/entries/fill', m)).body.count).toBe(28);
+  type E = { id: string; workerId: string; basic: string; incentive: string; allowance: string; tax: string; deduction: string };
+  const rows = async () => ((await as('lekha').get('/salary/entries?startYear=2082')).body as E[]).filter((e) => made.includes(e.workerId));
+  const all = new Map((await rows()).map((e) => [e.workerId, e]));
+  let k = 0;
+  let net = 0;
+  for (const [n, , , gross, tax, take] of paper)
+    for (let i = 0; i < n; i++) {
+      const e = all.get(made[k++])!;
+      const g = Number(e.basic) + Number(e.incentive) + Number(e.allowance);
+      expect([g, Number(e.tax), g - Number(e.tax)]).toEqual([gross, tax, take]);
+      net += take;
+    }
+  expect(net).toBe(822096);
+  expect(all.get(free)).toMatchObject({ incentive: '500.00', tax: '0.00' });
+  const own = { ...m, workerId: made[0], basic: '100', incentive: '0', allowance: '0', tax: '60', deduction: '40.01', paidOn: '' };
+  expect((await as('lekha').put('/salary/entries', own)).body.code).toBe('SALARY_NEGATIVE');
+  expect((await as('lekha').put('/salary/entries', { ...own, deduction: '40' })).body).toMatchObject({ tax: '60.00' });
+  for (const e of await rows()) await as('lekha').del(`/salary/entries/${e.id}`).expect(200);
+  for (const w of made) await as('lekha').del(`/salary/workers/${w}`).expect(200);
+  await as('lekha').del(`/salary/categories/${c.id}`).expect(200);
+});
+
 // Last on purpose: it leaves the shared bank account below zero.
 test('a payment above the bank balance can be finalised once confirmed, and the confirmation is audited', async () => {
   const amount = '999999999';

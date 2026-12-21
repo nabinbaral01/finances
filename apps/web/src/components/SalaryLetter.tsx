@@ -14,7 +14,7 @@ interface Letter { refNo: string; dispatchNo: string; dateBs: string; bankName: 
 
 const N = toDevanagariDigits; // an official letter is in Nepali digits whatever the screen shows
 /** 48202.00 → ४८२०२, 15500.50 → १५५००.५०: plain figures, as banks are given them. */
-const plain = (v: bigint) => N(toDecimalString(v).replace(/\.00$/, ''));
+export const plain = (v: bigint) => N(toDecimalString(v).replace(/\.00$/, ''));
 const bodyFor = (month: string) => `प्रस्तुत विषयमा यस कार्यालयका तपशिलका कर्मचारीहरुको ${month} महिनाको तलब निम्न खातामा निम्नानुसारले जम्मा गरिदिन हुन अनुरोध गर्दछु ।`;
 
 /** तलब जम्मा सम्बन्धमा: the letter asking the bank to pay a month's salaries into each worker's account. */

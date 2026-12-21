@@ -465,6 +465,9 @@ model SalaryWorker {
   accountNo  String         @default("")
   sortOrder  Int            @default(0) // place in the lists and the bank letter
   monthly    BigInt         @default(0) // usual monthly salary; each month keeps its own amount
+  incentive  BigInt         @default(0) // usual प्रोत्साहन
+  allowance  BigInt         @default(0) // usual महङ्गी भत्ता
+  taxed      Boolean        @default(true) // सामाजिक सुरक्षा कर is taken from the salary
   joinedBs   String         @default("")
   note       String         @default("")
   active     Boolean        @default(true) // false: left, past salaries stay
@@ -482,7 +485,9 @@ model SalaryEntry {
   bsYear    Int
   bsMonth   Int
   basic     BigInt
+  incentive BigInt       @default(0)
   allowance BigInt       @default(0)
+  tax       BigInt       @default(0) // सामाजिक सुरक्षा कर
   deduction BigInt       @default(0)
   paidOn    String       @default("") // BS date; empty = not paid yet
   note      String       @default("")

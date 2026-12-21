@@ -2,7 +2,7 @@ import { FormEvent, ReactNode, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { CheckCheck, Pencil, Plus, Printer, Trash2, UserPlus, Users } from 'lucide-react';
-import { BS_MONTHS_EN, BS_MONTHS_NE, fiscalMonths, parseAmount, parseBs, toLatinDigits, todayBs } from '@pa/core';
+import { computeTds, TdsRounding, BS_MONTHS_EN, BS_MONTHS_NE, fiscalMonths, parseAmount, parseBs, toDecimalString, toLatinDigits, todayBs } from '@pa/core';
 import { api, del, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
 import { useFmt } from '../lib/prefs';
@@ -10,17 +10,23 @@ import type { Money } from '../lib/types';
 import { Breadcrumb } from '../components/Layout';
 import { BsDateInput } from '../components/BsDateInput';
 import { BankFields } from '../components/BankFields';
+import { SalaryBill } from '../components/SalaryBill';
 import { SalaryLetter } from '../components/SalaryLetter';
 import { Badge, Button, Card, Combobox, Confirm, cx, Empty, ErrorBox, Field, Input, Modal, PageTitle, Select, Spinner, Textarea } from '../components/ui';
 import { PrintFooter, ReportHeader } from './Reports';
 
 interface Category { id: string; name: string }
-interface Worker { id: string; categoryId: string; name: string; post: string; phone: string; address: string; bankName: string; bankBranch: string; accountNo: string; sortOrder: number; monthly: Money; joinedBs: string; note: string; active: boolean }
-interface Entry { id: string; workerId: string; bsYear: number; bsMonth: number; basic: Money; allowance: Money; deduction: Money; paidOn: string; note: string }
+interface Worker { id: string; categoryId: string; name: string; post: string; phone: string; address: string; bankName: string; bankBranch: string; accountNo: string; sortOrder: number; monthly: Money; incentive: Money; allowance: Money; taxed: boolean; joinedBs: string; note: string; active: boolean }
+interface Entry { id: string; workerId: string; bsYear: number; bsMonth: number; basic: Money; incentive: Money; allowance: Money; tax: Money; deduction: Money; paidOn: string; note: string }
 type Month = { y: number; m: number };
 
 const P = (s: string) => parseAmount(s || '0');
-const netOf = (e: Pick<Entry, 'basic' | 'allowance' | 'deduction'>) => P(e.basic) + P(e.allowance) - P(e.deduction);
+const grossOf = (e: Pick<Entry, 'basic' | 'incentive' | 'allowance'>) => P(e.basic) + P(e.incentive) + P(e.allowance);
+const netOf = (e: Entry) => grossOf(e) - P(e.tax) - P(e.deduction);
+/** Columns of the sheets: how each is worked out, and whether a zero is left blank. */
+const COLS: [string, (e: Entry) => bigint, boolean][] = [
+  ['basic', (e) => P(e.basic), false], ['incentive', (e) => P(e.incentive), true], ['allowance', (e) => P(e.allowance), true], ['gross', grossOf, false], ['tax', (e) => P(e.tax), true], ['deduction', (e) => P(e.deduction), true], ['net', netOf, false],
+];
 const soft = (s: string) => {
   try {
     return P(toLatinDigits(s));
@@ -28,7 +34,7 @@ const soft = (s: string) => {
     return 0n;
   }
 };
-const TABS = ['month', 'letter', 'person', 'year', 'workers', 'categories'] as const;
+const TABS = ['month', 'bill', 'letter', 'person', 'year', 'workers', 'categories'] as const;
 
 /** Busy/error state for one change; refreshes the salary data afterwards. */
 function useChange() {
@@ -69,7 +75,7 @@ export default function SalaryPage() {
       <Breadcrumb items={[{ label: t('salary.title') }]} />
       <PageTitle
         actions={
-          (tab === 'month' || tab === 'person' || tab === 'year') && (
+          (tab === 'month' || tab === 'bill' || tab === 'person' || tab === 'year') && (
             <Button variant="secondary" onClick={() => window.print()}>
               <Printer className="h-4 w-4" /> {t('common.print')}
             </Button>
@@ -93,6 +99,7 @@ export default function SalaryPage() {
           {data.write && <Button onClick={() => setTab('workers')}>{t('salary.addWorker')}</Button>}
         </Card>
       ) : tab === 'month' ? <MonthTab {...data} openPerson={openPerson} />
+        : tab === 'bill' ? <BillTab {...data} />
         : tab === 'letter' ? <LetterTab {...data} />
         : tab === 'person' ? <PersonTab {...data} id={person || data.workers[0].id} setId={setPerson} />
         : tab === 'year' ? <YearTab {...data} openPerson={openPerson} />
@@ -131,7 +138,7 @@ function MonthTab({ categories, workers, entries, startYear, write, openPerson }
   const unpaid = [...of.values()].filter((e) => !e.paidOn);
   const total = (list: Entry[], f: (e: Entry) => bigint) => list.reduce((a, e) => a + f(e), 0n);
   const rows = [...of.values()];
-  const sums = (list: Entry[]) => [total(list, (e) => P(e.basic)), total(list, (e) => P(e.allowance)), total(list, (e) => P(e.deduction)), total(list, netOf)];
+  const sums = (list: Entry[]) => COLS.map(([, f]) => total(list, f));
   return (
     <div className="space-y-4">
       <div className="no-print flex flex-wrap items-end gap-3">
@@ -167,16 +174,13 @@ function MonthTab({ categories, workers, entries, startYear, write, openPerson }
       <Card className="print-sheet landscape p-4">
         <ReportHeader title={t('salary.sheet')} sub={label(mon)} />
         <div className="overflow-x-auto">
-          <table className="form-table w-full min-w-[900px]">
+          <table className="form-table w-full min-w-[1250px]">
             <thead>
               <tr>
                 <th>{t('salary.sn')}</th>
                 <th>{t('common.name')}</th>
                 <th>{t('salary.post')}</th>
-                <th>{t('salary.basic')}</th>
-                <th>{t('salary.allowance')}</th>
-                <th>{t('salary.deduction')}</th>
-                <th>{t('salary.net')}</th>
+                {COLS.map(([k]) => <th key={k}>{t(`salary.${k}`)}</th>)}
                 <th>{t('salary.paidOn')}</th>
                 <th>{t('salary.note')}</th>
                 {write && <th className="no-print" />}
@@ -185,7 +189,7 @@ function MonthTab({ categories, workers, entries, startYear, write, openPerson }
             <tbody>
               {byCategory(categories, shown).map(({ c, list }) => [
                 <tr key={c.id} className="bg-muted/60">
-                  <td colSpan={write ? 10 : 9} className="font-semibold">{c.name}</td>
+                  <td colSpan={write ? 13 : 12} className="font-semibold">{c.name}</td>
                 </tr>,
                 ...list.map((w, k) => {
                   const e = of.get(w.id);
@@ -198,10 +202,7 @@ function MonthTab({ categories, workers, entries, startYear, write, openPerson }
                         </button>
                       </td>
                       <td>{w.post}</td>
-                      <td className="num">{e ? money(e.basic) : <span className="text-subtle">—</span>}</td>
-                      <td className="num">{e && P(e.allowance) ? money(e.allowance) : ''}</td>
-                      <td className="num">{e && P(e.deduction) ? money(e.deduction) : ''}</td>
-                      <td className="num font-semibold">{e ? paisa(netOf(e)) : ''}</td>
+                      {COLS.map(([k, f, blank]) => <td key={k} className={cx('num', k === 'net' && 'font-semibold')}>{!e ? (k === 'basic' ? '—' : '') : blank && !f(e) ? '' : paisa(f(e))}</td>)}
                       <td className="whitespace-nowrap text-center">{e && (e.paidOn ? digits(e.paidOn) : <span className="text-danger">{t('salary.unpaid')}</span>)}</td>
                       <td>{e?.note}</td>
                       {write && (
@@ -281,12 +282,26 @@ function FormButtons({ busy, disabled, onClose }: { busy: boolean; disabled?: bo
   );
 }
 
+/** सामाजिक सुरक्षा कर at the rate and rounding of the settings. */
+function useSst() {
+  const { meta } = useSession();
+  const rule = meta?.taxRules.find((r) => r.code === 'SALARY_SST');
+  const rateBp = rule?.active ? rule.rateBp : 0;
+  return { rateBp, of: (gross: bigint) => (gross > 0n ? computeTds({ bill: gross, vatIncluded: false, rateBp, rounding: meta?.org.tdsRounding as TdsRounding | undefined }).tds : 0n) };
+}
+
 function EntryForm({ worker, entry, mon, title, onClose }: { worker: Worker; entry?: Entry; mon: Month; title: string; onClose: () => void }) {
   const { t } = useTranslation();
-  const { paisa } = useFmt();
+  const { paisa, digits } = useFmt();
   const s = useChange();
-  const [f, setF] = useState({ basic: entry?.basic ?? worker.monthly, allowance: entry?.allowance ?? '', deduction: entry?.deduction ?? '', paidOn: entry?.paidOn ?? '', note: entry?.note ?? '' });
-  const num = (k: 'basic' | 'allowance' | 'deduction') => (
+  const sst = useSst();
+  // A new month starts from the worker's usual amounts.
+  const [f, setF] = useState({ basic: entry?.basic ?? worker.monthly, incentive: entry?.incentive ?? worker.incentive, allowance: entry?.allowance ?? worker.allowance, tax: entry?.tax ?? '', deduction: entry?.deduction ?? '', paidOn: entry?.paidOn ?? '', note: entry?.note ?? '' });
+  const gross = soft(f.basic) + soft(f.incentive) + soft(f.allowance);
+  // Worked out from the amounts unless this salary has its own tax.
+  const [auto, setAuto] = useState(entry ? P(entry.tax) === sst.of(grossOf(entry)) : worker.taxed);
+  const tax = auto ? sst.of(gross) : soft(f.tax);
+  const num = (k: 'basic' | 'incentive' | 'allowance' | 'deduction') => (
     <Field required={k === 'basic'} label={t(`salary.${k}`)}>
       <Input autoFocus={k === 'basic'} inputMode="decimal" className="text-right" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
     </Field>
@@ -294,16 +309,26 @@ function EntryForm({ worker, entry, mon, title, onClose }: { worker: Worker; ent
   const save = async (e: FormEvent) => {
     e.preventDefault();
     const n = (x: string) => toLatinDigits(x).trim() || '0';
-    if (await s.run(() => put('/salary/entries', { ...mon, workerId: worker.id, basic: n(f.basic), allowance: n(f.allowance), deduction: n(f.deduction), paidOn: f.paidOn, note: f.note }))) onClose();
+    if (await s.run(() => put('/salary/entries', { ...mon, workerId: worker.id, basic: n(f.basic), incentive: n(f.incentive), allowance: n(f.allowance), tax: toDecimalString(tax), deduction: n(f.deduction), paidOn: f.paidOn, note: f.note }))) onClose();
   };
   return (
     <Modal open onClose={onClose} title={title}>
       <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
         {num('basic')}
+        {num('incentive')}
         {num('allowance')}
+        <Field label={t('salary.gross')}>
+          <div className="py-2 text-right tabular-nums">{paisa(gross)}</div>
+        </Field>
+        <Field label={t('salary.tax')}>
+          <Input inputMode="decimal" className="text-right" disabled={auto} value={auto ? toDecimalString(tax) : f.tax} onChange={(e) => setF({ ...f, tax: e.target.value })} />
+          <label className="mt-1 flex items-center gap-2 text-xs text-subtle">
+            <input type="checkbox" checked={auto} onChange={(e) => (setAuto(e.target.checked), setF({ ...f, tax: e.target.checked ? f.tax : toDecimalString(tax) }))} /> {t('salary.taxAuto', { rate: digits(sst.rateBp / 100) })}
+          </label>
+        </Field>
         {num('deduction')}
-        <Field label={t('salary.net')}>
-          <div className="py-2 text-right text-lg font-semibold tabular-nums">रु. {paisa(soft(f.basic) + soft(f.allowance) - soft(f.deduction))}</div>
+        <Field label={t('salary.net')} className="sm:col-span-2">
+          <div className="py-2 text-right text-lg font-semibold tabular-nums">रु. {paisa(gross - tax - soft(f.deduction))}</div>
         </Field>
         <Field label={t('salary.paidOn')} hint={t('salary.paidOnHint')} className="sm:col-span-2">
           <div className="flex gap-2">
@@ -327,8 +352,8 @@ function EntryForm({ worker, entry, mon, title, onClose }: { worker: Worker; ent
   );
 }
 
-/** The bank letter of a month: everyone whose salary is entered, in the order of the workers' list. */
-function LetterTab({ workers, entries, startYear, write }: Data) {
+/** A month to print, with everyone whose salary is entered in it, in the order of the workers' list. */
+function useMonthPick({ workers, entries, startYear }: Data) {
   const { t } = useTranslation();
   const label = useMonths();
   const months = fiscalMonths(startYear);
@@ -341,12 +366,11 @@ function LetterTab({ workers, entries, startYear, write }: Data) {
   });
   const mon = months[i];
   const of = new Map(entries.filter((e) => e.bsYear === mon.y && e.bsMonth === mon.m).map((e) => [e.workerId, e]));
-  const rows = [...workers].sort((a, b) => a.sortOrder - b.sortOrder).flatMap((w) => {
+  const people = [...workers].sort((a, b) => a.sortOrder - b.sortOrder).flatMap((w) => {
     const e = of.get(w.id);
-    return e ? [{ id: w.id, name: w.name, accountNo: w.accountNo, bankName: w.bankName, bankBranch: w.bankBranch, net: netOf(e) }] : [];
+    return e ? [{ w, e }] : [];
   });
-  return (
-    <div className="space-y-4">
+  const picker = (
       <Field label={t('salary.month')} className="no-print w-52">
         <Select value={i} onChange={(e) => setI(Number(e.target.value))}>
           {months.map((x, k) => (
@@ -356,7 +380,45 @@ function LetterTab({ workers, entries, startYear, write }: Data) {
           ))}
         </Select>
       </Field>
-      <SalaryLetter key={`${mon.y}.${mon.m}`} y={mon.y} m={mon.m} rows={rows} write={write} />
+  );
+  return { mon, people, picker };
+}
+
+function LetterTab(data: Data) {
+  const { mon, people, picker } = useMonthPick(data);
+  const rows = people.map(({ w, e }) => ({ id: w.id, name: w.name, accountNo: w.accountNo, bankName: w.bankName, bankBranch: w.bankBranch, net: netOf(e) }));
+  return (
+    <div className="space-y-4">
+      {picker}
+      <SalaryLetter key={`${mon.y}.${mon.m}`} y={mon.y} m={mon.m} rows={rows} write={data.write} />
+    </div>
+  );
+}
+
+/** तलबी भरपाई of a month, for everyone or one category. */
+function BillTab(data: Data) {
+  const { t } = useTranslation();
+  const { mon, people, picker } = useMonthPick(data);
+  const [only, setOnly] = useState('');
+  const rows = people
+    .filter(({ w }) => !only || w.categoryId === only)
+    .map(({ w, e }) => ({ id: w.id, name: w.name, post: w.post, basic: P(e.basic), incentive: P(e.incentive), allowance: P(e.allowance), gross: grossOf(e), tax: P(e.tax), deduction: P(e.deduction), net: netOf(e) }));
+  return (
+    <div className="space-y-4">
+      <div className="no-print flex flex-wrap gap-3">
+        {picker}
+        <Field label={t('salary.category')} className="w-52">
+          <Select value={only} onChange={(e) => setOnly(e.target.value)}>
+            <option value="">{t('common.all')}</option>
+            {data.categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+      <SalaryBill m={mon.m} rows={rows} />
     </div>
   );
 }
@@ -389,14 +451,14 @@ function PersonTab({ categories, workers, entries, startYear, write, id, setId }
           </Select>
         </Field>
       </div>
-      <Card className="print-sheet p-4">
+      <Card className="print-sheet landscape p-4">
         <ReportHeader title={`${t('salary.tab_person')} — ${w.name}`} />
         <p className="mb-3 text-center text-sm">{facts}</p>
         <div className="overflow-x-auto">
-          <table className="form-table w-full min-w-[760px]">
+          <table className="form-table w-full min-w-[1050px]">
             <thead>
               <tr>
-                {['month', 'basic', 'allowance', 'deduction', 'net', 'paidOn', 'note'].map((k) => <th key={k}>{t(`salary.${k}`)}</th>)}
+                {['month', ...COLS.map(([k]) => k), 'paidOn', 'note'].map((k) => <th key={k}>{t(`salary.${k}`)}</th>)}
                 {write && <th className="no-print" />}
               </tr>
             </thead>
@@ -406,10 +468,7 @@ function PersonTab({ categories, workers, entries, startYear, write, id, setId }
                 return (
                   <tr key={x.m}>
                     <td className="whitespace-nowrap">{label(x)}</td>
-                    <td className="num">{e ? money(e.basic) : ''}</td>
-                    <td className="num">{e && P(e.allowance) ? money(e.allowance) : ''}</td>
-                    <td className="num">{e && P(e.deduction) ? money(e.deduction) : ''}</td>
-                    <td className="num font-semibold">{e ? paisa(netOf(e)) : ''}</td>
+                    {COLS.map(([k, f, blank]) => <td key={k} className={cx('num', k === 'net' && 'font-semibold')}>{!e || (blank && !f(e)) ? '' : paisa(f(e))}</td>)}
                     <td className="text-center">{e && (e.paidOn ? digits(e.paidOn) : <span className="text-danger">{t('salary.unpaid')}</span>)}</td>
                     <td>{e?.note}</td>
                     {write && (
@@ -426,10 +485,7 @@ function PersonTab({ categories, workers, entries, startYear, write, id, setId }
             <tfoot>
               <tr className="total-row font-bold">
                 <td>{t('common.total')}</td>
-                <td className="num">{paisa(sum((e) => P(e.basic)))}</td>
-                <td className="num">{paisa(sum((e) => P(e.allowance)))}</td>
-                <td className="num">{paisa(sum((e) => P(e.deduction)))}</td>
-                <td className="num">{paisa(sum(netOf))}</td>
+                {COLS.map(([k, f]) => <td key={k} className="num">{paisa(sum(f))}</td>)}
                 <td colSpan={2}>
                   {t('salary.unpaid')}: {paisa(sum(netOf, mine.filter((e) => !e.paidOn)))}
                 </td>
@@ -505,7 +561,7 @@ function YearTab({ categories, workers, entries, startYear, openPerson }: Data &
   );
 }
 
-const blank = { categoryId: '', name: '', post: '', phone: '', address: '', bankName: '', bankBranch: '', accountNo: '', order: '', monthly: '', joinedBs: '', note: '', active: true };
+const blank = { categoryId: '', name: '', post: '', phone: '', address: '', bankName: '', bankBranch: '', accountNo: '', order: '', monthly: '', incentive: '', allowance: '', taxed: true, joinedBs: '', note: '', active: true };
 
 function WorkersTab({ categories, workers, write, openPerson }: Data & { openPerson: (id: string) => void }) {
   const { t } = useTranslation();
@@ -608,7 +664,7 @@ function WorkerForm({ categories, initial, category, onClose }: { categories: Ca
         categoryId = (await post<Category>('/salary/categories', { name: fresh })).id;
         setF((x) => ({ ...x, categoryId })); // if the worker is then refused, a second try must not add it again
       }
-      const body = { categoryId, name: f.name, post: f.post, phone: toLatinDigits(f.phone), address: f.address, bankName: f.bankName.trim(), bankBranch: f.bankBranch.trim(), accountNo: toLatinDigits(f.accountNo).replace(/\s+/g, ''), ...(Number.isInteger(order) ? { sortOrder: order } : {}), monthly: toLatinDigits(f.monthly), joinedBs: f.joinedBs, note: f.note, active: f.active };
+      const body = { categoryId, name: f.name, post: f.post, phone: toLatinDigits(f.phone), address: f.address, bankName: f.bankName.trim(), bankBranch: f.bankBranch.trim(), accountNo: toLatinDigits(f.accountNo).replace(/\s+/g, ''), ...(Number.isInteger(order) ? { sortOrder: order } : {}), monthly: toLatinDigits(f.monthly), incentive: toLatinDigits(f.incentive).trim() || '0', allowance: toLatinDigits(f.allowance).trim() || '0', taxed: f.taxed, joinedBs: f.joinedBs, note: f.note, active: f.active };
       return initial ? patch(`/salary/workers/${initial.id}`, body) : post('/salary/workers', body);
     });
     if (ok) onClose();
@@ -643,6 +699,14 @@ function WorkerForm({ categories, initial, category, onClose }: { categories: Ca
           <Input inputMode="decimal" className="text-right" value={f.monthly} onChange={(e) => setF({ ...f, monthly: e.target.value })} />
         </Field>
         {text('post', t('salary.post'))}
+        {(['incentive', 'allowance'] as const).map((k) => (
+          <Field key={k} label={`${t(`salary.${k}`)} (${t('salary.perMonth')})`}>
+            <Input inputMode="decimal" className="text-right" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
+          </Field>
+        ))}
+        <label className="flex items-center gap-2 text-sm sm:col-span-2">
+          <input type="checkbox" checked={f.taxed} onChange={(e) => setF({ ...f, taxed: e.target.checked })} /> {t('salary.taxed')}
+        </label>
         {text('phone', t('payeeForm.phone'))}
         {text('address', t('payeeForm.address'))}
         <BankFields bankName={f.bankName} bankBranch={f.bankBranch} onChange={(b) => setF((x) => ({ ...x, ...b }))} />

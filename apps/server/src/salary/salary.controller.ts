@@ -1,11 +1,12 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { fiscalMonths, isValidBs, parseBs, todayBs } from '@pa/core';
+import { computeTds, fiscalMonths, isValidBs, parseBs, todayBs } from '@pa/core';
 import { PrismaService, type Tx } from '../prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { Actor, CurrentActor, Roles } from '../common/actor';
 import { parse, zAmount, zBsDate } from '../common/zod';
 import { AppError, Conflict, NotFound } from '../common/errors';
+import { adDate } from '../master/fiscal';
 
 const str = (max = 300) => z.string().trim().max(max);
 const money = zAmount.refine((v) => v >= 0n, 'E_AMOUNT_INVALID');
@@ -14,12 +15,12 @@ const month = z.object({ y: z.coerce.number().int(), m: z.coerce.number().int().
 const categorySchema = z.object({ name: str(100).min(1) });
 const workerSchema = z.object({
   categoryId: z.string().uuid(), name: str().min(1), post: str().default(''), phone: str(50).default(''), address: str().default(''), bankName: str().default(''), bankBranch: str().default(''), sortOrder: z.number().int().min(0).max(100000).optional(), accountNo: str(50).default(''),
-  monthly: money, joinedBs: date.default(''), note: str(1000).default(''), active: z.boolean().default(true),
+  monthly: money, incentive: money.default(0), allowance: money.default(0), taxed: z.boolean().default(true), joinedBs: date.default(''), note: str(1000).default(''), active: z.boolean().default(true),
 });
 const letterSchema = z.object({
   refNo: str(50), dispatchNo: str(50), dateBs: date, bankName: str(), bankBranch: str(), subject: str(300), body: str(3000), only: str(), total: z.boolean(), signName: str(), signPost: str(),
 });
-const entrySchema = z.object({ workerId: z.string().uuid(), basic: money, allowance: money, deduction: money, paidOn: date, note: str(1000).default('') });
+const entrySchema = z.object({ workerId: z.string().uuid(), basic: money, incentive: money.default(0), allowance: money, tax: money.default(0), deduction: money, paidOn: date, note: str(1000).default('') });
 
 /** तलब: who works here, by category, and what each was paid each month. Deliberately not connected to the books. */
 @Controller('salary')
@@ -43,7 +44,7 @@ export class SalaryController {
       this.prisma.salaryWorker.count({ where: { orgId: a.orgId, active: true } }),
       this.prisma.salaryEntry.findMany({ where: { orgId: a.orgId, bsYear: y, bsMonth: m } }),
     ]);
-    const net = (list: typeof rows) => list.reduce((s, r) => s + r.basic + r.allowance - r.deduction, 0n);
+    const net = (list: typeof rows) => list.reduce((s, r) => s + r.basic + r.incentive + r.allowance - r.tax - r.deduction, 0n);
     return { workers, month: { y, m }, total: net(rows), paid: net(rows.filter((r) => r.paidOn)) };
   }
 
@@ -165,7 +166,7 @@ export class SalaryController {
   save(@CurrentActor() a: Actor, @Body() body: unknown) {
     const { y, m } = parse(month, body);
     const p = parse(entrySchema, body);
-    if (p.deduction > p.basic + p.allowance) throw new AppError('SALARY_NEGATIVE');
+    if (p.tax + p.deduction > p.basic + p.incentive + p.allowance) throw new AppError('SALARY_NEGATIVE');
     return this.prisma.$transaction(async (tx) => {
       await this.worker(tx, a, p.workerId);
       const where = { workerId_bsYear_bsMonth: { workerId: p.workerId, bsYear: y, bsMonth: m } };
@@ -176,14 +177,20 @@ export class SalaryController {
     });
   }
 
-  /** Enters the usual monthly salary for every active worker who has none in this month yet. */
+  /** Enters the usual salary, incentive and allowance, with the social security tax on them, for every active worker who has none in this month yet. */
   @Roles('SUPER_ADMIN', 'ACCOUNTANT')
   @Post('entries/fill')
   fill(@CurrentActor() a: Actor, @Body() body: unknown) {
     const { y, m } = parse(month, body);
     return this.prisma.$transaction(async (tx) => {
       const workers = await tx.salaryWorker.findMany({ where: { orgId: a.orgId, active: true } });
-      const { count } = await tx.salaryEntry.createMany({ data: workers.map((w) => ({ orgId: a.orgId, workerId: w.id, bsYear: y, bsMonth: m, basic: w.monthly })), skipDuplicates: true });
+      const org = await tx.organization.findUniqueOrThrow({ where: { id: a.orgId }, select: { tdsRounding: true } });
+      const rule = await tx.taxRule.findFirst({ where: { orgId: a.orgId, code: 'SALARY_SST', effectiveFromAd: { lte: adDate(`${y}.${m}.1`) } }, orderBy: { effectiveFromAd: 'desc' } });
+      const tax = (gross: bigint) => computeTds({ bill: gross, vatIncluded: false, rateBp: rule?.active ? rule.rateBp : 0, rounding: org.tdsRounding }).tds;
+      const { count } = await tx.salaryEntry.createMany({
+        data: workers.map((w) => ({ orgId: a.orgId, workerId: w.id, bsYear: y, bsMonth: m, basic: w.monthly, incentive: w.incentive, allowance: w.allowance, tax: w.taxed ? tax(w.monthly + w.incentive + w.allowance) : 0n })),
+        skipDuplicates: true,
+      });
       if (count) await this.audit.record(tx, a, 'CREATE', 'SalaryEntry', `${y}.${m}`, undefined, { y, m, count });
       return { count };
     });
