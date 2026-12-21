@@ -6,7 +6,7 @@ const en: typeof ne = {
   nav: {
     home: 'Home', INTERNAL: 'Internal', GRANT: 'Grant', CAPITAL: 'Capital expenditure', RECURRENT: 'Recurrent expenditure', INCOME: 'Income',
     dashboard: 'Dashboard', voucherEntry: 'Voucher Entry', voucherList: 'Voucher List', cashBook: 'Bank-Cash Book', generalLedger: 'General Ledger', trialBalance: 'Trial Balance', budgetLedger: 'Budget Ledger',
-    advance: 'Advance', tax: 'Tax (TDS)', budgetStatement: 'Budget Statement', reports: 'Reports', admin: 'Settings', audit: 'Audit Trail',
+    advance: 'Advance', tax: 'Tax (TDS)', budgetStatement: 'Budget Statement', reports: 'Reports', contingency: 'Contingency ledger', admin: 'Settings', audit: 'Audit Trail',
     consolidated: 'All funds (consolidated)', logout: 'Log out',
   },
   sourceDesc: { INTERNAL: "Committee's own revenue", GRANT: 'Grants from government / other bodies' },
@@ -54,6 +54,8 @@ const en: typeof ne = {
     unnamed: 'The Advance account also holds Rs. {{amount}} without a person\'s name (from the opening balance or debit/credit vouchers).',
   },
   contingency: {
+    spend: 'Spend contingency', kept: 'Kept back', spent: 'Spent', left: 'Left to spend', subsidiary: 'Subsidiary Ledger', accountName: 'Name of account: Contingency', voucherNo: 'Voucher no.', reference: 'Transaction ref. no.', particulars: 'Particulars of transaction', remarks: 'Remarks',
+    opening: 'Balance from last year', before: 'Balance before this period', empty: 'No contingency has been kept back or spent yet.',
     title: 'Contingency', allow: 'Can this head use contingency?', allowHint: 'Tick and enter the percentage. Saved at once.', use: 'Deduct contingency', headFirst: 'Choose the expense head first.', rate: 'Contingency (%)', base: 'Cost without VAT',
     help: 'Contingency is a percentage of the cost without VAT. It is spent from this head on top of the bill, but stays in the bank; the payee still gets the bill less tax. To spend it later, use Debit/Credit: debit Contingency, credit Bank.',
     notAllowed: 'This head does not use contingency. The admin can tick it in Settings → Budget.',

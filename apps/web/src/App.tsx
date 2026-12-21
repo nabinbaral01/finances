@@ -11,6 +11,7 @@ import Admin, { AuditPage } from './pages/Admin';
 import IncomePage from './pages/Income';
 import SalaryPage from './pages/Salary';
 import { ReceiptsPayments } from './pages/ReceiptsPayments';
+import { ContingencyLedger } from './pages/ContingencyLedger';
 import { AdvancesPage } from './pages/Advances';
 import { ConsolidatedGeneralLedger, ConsolidatedTabs, ConsolidatedTrialBalance, GeneralLedger, TrialBalance } from './pages/Ledger';
 
@@ -40,6 +41,7 @@ export default function App() {
           <Route path="tds" element={<TdsPage />} />
           <Route path="advance" element={<AdvancesPage />} />
           <Route path="reports" element={<ReceiptsPayments />} />
+          <Route path="contingency" element={<ContingencyLedger />} />
         </Route>
         {(can.admin || user.role === 'AUDITOR') && (
           <>

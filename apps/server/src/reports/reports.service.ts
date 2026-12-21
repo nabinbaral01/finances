@@ -273,7 +273,7 @@ export class ReportsService {
           dateAd: { ...(fromAd ? { gte: fromAd } : {}), ...(toAd ? { lte: toAd } : {}) },
         },
       },
-      include: { voucher: { select: { id: true, number: true, dateBs: true, narration: true, type: true, fund: { select: { source: true, nature: true } }, lines: { select: { accountId: true, accountKind: true } } } } },
+      include: { voucher: { select: { id: true, number: true, dateBs: true, narration: true, eftRef: true, type: true, fund: { select: { source: true, nature: true } }, lines: { select: { accountId: true, accountKind: true } } } } },
       orderBy: [{ voucher: { dateAd: 'asc' } }, { voucher: { number: 'asc' } }, { lineNo: 'asc' }],
     });
     const ids = new Set(lines.map((l) => l.accountId));
@@ -297,7 +297,7 @@ export class ReportsService {
         cr += credit;
         bal += debit - credit;
         return {
-          lineId: l.id, voucherId: l.voucher.id, number: l.voucher.number, dateBs: l.voucher.dateBs, heads: heads.get(l.voucher.id) ?? [], narration: l.voucher.narration,
+          lineId: l.id, voucherId: l.voucher.id, number: l.voucher.number, dateBs: l.voucher.dateBs, heads: heads.get(l.voucher.id) ?? [], narration: l.voucher.narration, chequeNo: l.voucher.eftRef,
           voucherType: l.voucher.type, fund: l.voucher.fund, activityNo: l.activityNo, debit, credit, balance: bal,
         };
       });

@@ -9,6 +9,8 @@ import { cx, ErrorBox, Field, Input } from './ui';
 
 /** The office uses contingency only on its own capital works. */
 export const usesContingency = (fund?: Pick<Fund, 'source' | 'nature'>) => fund?.source === 'INTERNAL' && fund.nature === 'CAPITAL';
+/** Code of the account that holds it (made by the server at the first use). */
+export const CONTINGENCY_CODE = 'CONTINGENCY';
 /** 4%: what the office's own vouchers use. Each head, and each voucher, may have another. */
 export const DEFAULT_CONTINGENCY_BP = 400;
 

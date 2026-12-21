@@ -5,6 +5,7 @@ import { ChevronRight, Home, LogOut, Moon, Settings, ShieldCheck, Sun, Layers } 
 import { useSession } from '../lib/session';
 import { useFmt, usePrefs } from '../lib/prefs';
 import type { Fund } from '../lib/types';
+import { usesContingency } from './Contingency';
 import { cx } from './ui';
 
 export function TopBar() {
@@ -129,6 +130,7 @@ const TABS = [
   ['tds', 'tax'],
   ['budget-statement', 'budgetStatement'],
   ['reports', 'reports'],
+  ['contingency', 'contingency'],
 ] as const;
 
 /** Inside one of the 4 funds: sub-menu + breadcrumb context. */
@@ -146,7 +148,7 @@ export function FundLayout() {
   return (
     <div>
       <nav className="no-print -mx-1 mb-4 flex gap-1 overflow-x-auto border-b border-border pb-px">
-        {TABS.filter(([p]) => p !== 'vouchers/new' || can.write).map(([path, key]) => (
+        {TABS.filter(([p]) => (p !== 'vouchers/new' || can.write) && (p !== 'contingency' || usesContingency(fund))).map(([path, key]) => (
           <NavLink
             key={key}
             to={path ? `${base}/${path}` : base}

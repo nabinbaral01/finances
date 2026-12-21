@@ -13,7 +13,7 @@ import { BsDateInput } from '../components/BsDateInput';
 import { Form203, F203Data } from '../components/Form203';
 import { PayeeForm } from '../components/PayeeForm';
 import { AdvanceRow, settlementOf, SettlementPicker, SettlementSummary, useAdvances } from '../components/Advance';
-import { contingencyRate, ContingencySection, percentToBp, usesContingency } from '../components/Contingency';
+import { CONTINGENCY_CODE, contingencyRate, ContingencySection, percentToBp, usesContingency } from '../components/Contingency';
 import { CorrectDialog } from '../components/CorrectDialog';
 import { RemovePayee } from '../components/RemovePayee';
 import { TaxDepositSection, useTaxDeposit } from '../components/TaxDeposit';
@@ -77,7 +77,7 @@ export default function VoucherEntry() {
   const defaultDate = meta && fy ? (meta.todayBs >= fy.startBs && meta.todayBs <= fy.endBs ? meta.todayBs : fy.startBs) : '';
   // The पेस्की page opens this form ready for giving or settling.
   const [asked] = useSearchParams();
-  const [mode, setMode] = useState<Mode>(() => (['ADVANCE', 'SETTLEMENT'].includes(asked.get('mode') ?? '') ? (asked.get('mode') as Mode) : 'PAYMENT'));
+  const [mode, setMode] = useState<Mode>(() => (['ADVANCE', 'SETTLEMENT'].includes(asked.get('mode') ?? '') ? (asked.get('mode') as Mode) : asked.get('mode') === 'CONTINGENCY' ? 'MANUAL' : 'PAYMENT'));
   const [adv, setAdv] = useState({ payeeId: null as string | null, amount: '', dueBs: '', headId: null as string | null, method: 'EFT' });
   const [settle, setSettle] = useState({ advanceId: asked.get('advance') ?? '', returned: '' });
   const [h, setH] = useState({ type: 'NORMAL', dateBs: defaultDate, budgetSubHeadId: '', projectName: '', eftRef: '', narration: '' });
@@ -107,6 +107,12 @@ export default function VoucherEntry() {
   useEffect(() => {
     if (!h.dateBs && defaultDate) setH((x) => ({ ...x, dateBs: defaultDate }));
   }, [defaultDate]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Spending contingency money: Dr contingency / Cr bank, ready to be given its amount and description.
+  useEffect(() => {
+    const find = (f: (a: Account) => boolean) => accounts.data?.find((a) => a.active && f(a))?.id ?? null;
+    if (asked.get('mode') === 'CONTINGENCY' && !id && accounts.data) setLines([{ ...emptyLine('DR'), accountId: find((a) => a.code === CONTINGENCY_CODE) }, { ...emptyLine('CR'), accountId: find((a) => a.kind === 'BANK') }]);
+  }, [accounts.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load an existing draft for editing.
   useEffect(() => {

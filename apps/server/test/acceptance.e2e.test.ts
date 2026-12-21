@@ -990,6 +990,25 @@ test('salary letter: workers keep their order and branch; a letter is saved per 
   await as('lekha').del(`/salary/categories/${c.id}`).expect(200);
 });
 
+/** The office's own कन्टिन्जेन्सी खाता of 2082/83: 22 rows, the balance after each as written on the paper. */
+test('contingency ledger: kept and spent amounts run to the balances of the paper', async () => {
+  const held = (await as('admin').get('/accounts')).body.find((a: { code: string }) => a.code === 'CONTINGENCY').id as string;
+  const y = (await as('admin').post('/fiscal-years', { startYear: 2084 })).body.id as string;
+  const paper: [number, number][] = [
+    [40000, 40000], [40000, 80000], [120000, 200000], [40000, 240000], [40000, 280000], [40000, 320000], [40000, 360000], [40000, 400000], [-99000, 301000], [-68000, 233000], [40000, 273000], [40000, 313000],
+    [40000, 353000], [28000, 381000], [40000, 421000], [40000, 461000], [100000, 561000], [144000, 705000], [90000, 795000], [80000, 875000], [-567744, 307256], [-33845, 273411],
+  ];
+  for (const [i, [amount]] of paper.entries()) {
+    const [dr, cr] = amount > 0 ? [head.BANK, held] : [held, head.BANK];
+    const v = (await as('lekha').post(`/funds/${capitalFund}/vouchers`, { dateBs: '2084.06.15', narration: `काम ${i + 1}`, eftRef: `T${i + 1}`, mode: 'MANUAL', lines: [{ side: 'DR', accountId: dr, amount: String(Math.abs(amount)) }, { side: 'CR', accountId: cr, amount: String(Math.abs(amount)) }] })).body;
+    expect((await as('lekha').post(`/vouchers/${v.id}/approve`)).status).toBe(201);
+  }
+  const [l] = (await as('auditor').get(`/reports/general-ledger/${capitalFund}?fy=${y}&account=${held}`)).body.ledgers;
+  expect(l.entries.map((e: { balance: string }) => -Number(e.balance))).toEqual(paper.map(([, b]) => b));
+  expect(l.entries[1]).toMatchObject({ narration: 'काम 2', chequeNo: 'T2', number: 2 });
+  expect(l).toMatchObject({ closing: '-273411.00', totals: { credit: '1042000.00', debit: '768589.00' } });
+});
+
 // Last on purpose: it leaves the shared bank account below zero.
 test('a payment above the bank balance can be finalised once confirmed, and the confirmation is audited', async () => {
   const amount = '999999999';
