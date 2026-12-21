@@ -78,11 +78,11 @@ export default function VoucherEntry() {
   // The पेस्की page opens this form ready for giving or settling.
   const [asked] = useSearchParams();
   const [mode, setMode] = useState<Mode>(() => (['ADVANCE', 'SETTLEMENT'].includes(asked.get('mode') ?? '') ? (asked.get('mode') as Mode) : asked.get('mode') === 'CONTINGENCY' ? 'MANUAL' : 'PAYMENT'));
-  const [adv, setAdv] = useState({ payeeId: null as string | null, amount: '', dueBs: '', headId: null as string | null, method: 'EFT' });
+  const [adv, setAdv] = useState({ payeeId: null as string | null, amount: '', dueBs: '', headId: null as string | null, method: 'CHEQUE' });
   const [settle, setSettle] = useState({ advanceId: asked.get('advance') ?? '', returned: '' });
   const [h, setH] = useState({ type: 'NORMAL', dateBs: defaultDate, budgetSubHeadId: '', projectName: '', eftRef: '', narration: '' });
   const [allHeads, setAllHeads] = useState(false);
-  const [pay, setPay] = useState({ expenseAccountId: null as string | null, paymentMethod: 'EFT', activityNo: '', componentNo: '', src1Agency: '', src1Method: '', src2Agency: '', src2Method: '' });
+  const [pay, setPay] = useState({ expenseAccountId: null as string | null, paymentMethod: 'CHEQUE', activityNo: '', componentNo: '', src1Agency: '', src1Method: '', src2Agency: '', src2Method: '' });
   const [rows, setRows] = useState<PayRow[]>([emptyPay()]);
   const [lines, setLines] = useState<ManualLine[]>([emptyLine('DR'), emptyLine('CR')]);
   const deposit = useTaxDeposit();
@@ -123,13 +123,13 @@ export default function VoucherEntry() {
     if (v.mode === 'ADVANCE') {
       setMode('ADVANCE');
       const p = v.payees[0];
-      setAdv({ payeeId: p?.payeeId ?? null, amount: v.totalAmount, dueBs: v.dueBs, headId: v.advanceHeadId, method: p?.accountNo ? 'EFT' : 'CHEQUE' });
+      setAdv({ payeeId: p?.payeeId ?? null, amount: v.totalAmount, dueBs: v.dueBs, headId: v.advanceHeadId, method: 'CHEQUE' });
     } else if (v.mode === 'PAYMENT' || v.mode === 'SETTLEMENT') {
       setMode(v.mode);
       if (v.mode === 'SETTLEMENT') setSettle({ advanceId: v.advanceId ?? '', returned: v.lines.find((l: { accountKind: string; side: string }) => l.accountKind === 'BANK' && l.side === 'DR')?.amount ?? '' });
       setContRate(v.contingencyBp ? String(v.contingencyBp / 100) : '');
       const exp = v.lines.find((l: { accountKind: string }) => l.accountKind === 'EXPENSE');
-      setPay({ expenseAccountId: exp?.accountId ?? null, paymentMethod: v.payees.every((p: { accountNo: string }) => p.accountNo) ? 'EFT' : 'CHEQUE', activityNo: exp?.activityNo ?? '', componentNo: exp?.componentNo ?? '', src1Agency: exp?.src1Agency ?? '', src1Method: exp?.src1Method ?? '', src2Agency: exp?.src2Agency ?? '', src2Method: exp?.src2Method ?? '' });
+      setPay({ expenseAccountId: exp?.accountId ?? null, paymentMethod: 'CHEQUE', activityNo: exp?.activityNo ?? '', componentNo: exp?.componentNo ?? '', src1Agency: exp?.src1Agency ?? '', src1Method: exp?.src1Method ?? '', src2Agency: exp?.src2Agency ?? '', src2Method: exp?.src2Method ?? '' });
       if (!v.payees.length) setRows([emptyPay()]);
       else setRows(
         v.payees.map((p: { payeeId: string; billNo: string; billDateBs: string; gross: string; vatIncluded: boolean; contingency: boolean; taxCode: string; tds: string; tdsOverrideReason: string | null }) => ({
@@ -389,7 +389,7 @@ export default function VoucherEntry() {
               <Combobox
                 items={(payees.data ?? []).filter((x) => x.active || x.id === adv.payeeId)}
                 value={adv.payeeId}
-                onChange={(v) => setAdv({ ...adv, payeeId: v, method: payeeById(v)?.accountNo ? 'EFT' : 'CHEQUE' })}
+                onChange={(v) => setAdv({ ...adv, payeeId: v })}
                 getKey={(x) => x.id}
                 getLabel={(x) => `${x.name}${x.pan ? ` (${x.pan})` : ''}`}
                 placeholder={t('advance.chooseHolder')}
@@ -426,8 +426,8 @@ export default function VoucherEntry() {
             </Field>
             <Field required label={t('entry.method')}>
               <Select value={adv.method} onChange={(e) => setAdv({ ...adv, method: e.target.value })}>
-                <option value="EFT">{t('entry.EFT')}</option>
                 <option value="CHEQUE">{t('entry.CHEQUE')}</option>
+                <option value="EFT">{t('entry.EFT')}</option>
               </Select>
             </Field>
             <table className="w-full max-w-lg text-sm sm:col-span-2 lg:col-span-3">
@@ -487,8 +487,8 @@ export default function VoucherEntry() {
                 {mode === 'PAYMENT' && (
                   <Field required label={t('entry.method')}>
                     <Select value={pay.paymentMethod} onChange={(e) => setPay({ ...pay, paymentMethod: e.target.value })}>
-                      <option value="EFT">{t('entry.EFT')}</option>
                       <option value="CHEQUE">{t('entry.CHEQUE')}</option>
+                      <option value="EFT">{t('entry.EFT')}</option>
                     </Select>
                   </Field>
                 )}
@@ -817,7 +817,7 @@ export default function VoucherEntry() {
         <PayeeForm
           onSaved={(p) => {
             qc.setQueryData<Payee[]>(['payees'], (old) => [...(old ?? []).filter((x) => x.id !== p.id), p]);
-            if (newPayeeFor === -1) setAdv((a) => ({ ...a, payeeId: p.id, method: p.accountNo ? 'EFT' : 'CHEQUE' }));
+            if (newPayeeFor === -1) setAdv((a) => ({ ...a, payeeId: p.id }));
             else if (newPayeeFor !== null) pickPayee(newPayeeFor, p.id, p);
             setNewPayeeFor(null);
           }}
