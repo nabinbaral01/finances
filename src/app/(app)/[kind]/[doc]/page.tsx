@@ -1,3 +1,4 @@
+import { DeletePicked, PickAll, PickRow } from "@/components/recycle";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -37,10 +38,11 @@ export default async function DocList({ params, searchParams }: { params: Promis
   const [rows, total] = await Promise.all([table.findMany({ where, include, orderBy: { no: "desc" }, skip: (page - 1) * PAGE, take: PAGE }), table.count({ where })]);
   const priced = ["PURCHASE_ORDER", "RECEIPT", "PAYMENT"].includes(cfg.type);
   const create = cfg.creators.includes(user.role) && fy.status === "OPEN" && cfg.type !== "ISSUE" && cfg.type !== "PAYMENT";
+  const pick = user.role === "ADMIN" && fy.status === "OPEN";
   const goto = (p: number) => `?${new URLSearchParams(Object.entries({ ...q, page: String(p) }).filter((e): e is [string, string] => !!e[1]))}`;
   return (
     <>
-      <PageHead crumbs={[[L[kind], `/${kind}`], [cfg.title]]} title={cfg.title}>{create && <Button asChild><Link href={`/${kind}/${slug}/new`}><Plus />{L.newDoc}</Link></Button>}</PageHead>
+      <PageHead crumbs={[[L[kind], `/${kind}`], [cfg.title]]} title={cfg.title}>{pick && <DeletePicked type={cfg.type} />}{create && <Button asChild><Link href={`/${kind}/${slug}/new`}><Plus />{L.newDoc}</Link></Button>}</PageHead>
       {cfg.type === "ISSUE" && <p className="mb-4 text-muted">खर्च निकासा स्वीकृत माग फारामबाट बन्छ: <Link href="/kharcha/maag?status=APPROVED" className="text-primary underline">स्वीकृत माग फाराम हेर्नुहोस्</Link></p>}
       {cfg.type === "PAYMENT" && <p className="mb-4 text-muted">भुक्तानी सिफारिस स्वीकृत दाखिलाबाट बन्छ: <Link href={`/${kind}/dakhila?status=APPROVED`} className="text-primary underline">स्वीकृत दाखिला हेर्नुहोस्</Link></p>}
       <form className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]">
@@ -51,9 +53,10 @@ export default async function DocList({ params, searchParams }: { params: Promis
       </form>
       {!rows.length ? <Empty /> : (
         <TableWrap><table className={tableClass}>
-          <thead><tr><th>{L.no}</th><th>{L.date}</th><th>{cfg.type === "REQUISITION" ? "माग गर्ने" : "व्यक्ति/निकाय"}</th><th>विवरण</th>{priced && <th className="text-right">रकम</th>}<th>{L.status}</th></tr></thead>
+          <thead><tr>{pick && <th className="w-10"><PickAll /></th>}<th>{L.no}</th><th>{L.date}</th><th>{cfg.type === "REQUISITION" ? "माग गर्ने" : "व्यक्ति/निकाय"}</th><th>विवरण</th>{priced && <th className="text-right">रकम</th>}<th>{L.status}</th></tr></thead>
           <tbody>{rows.map((d: any) => (
             <tr key={d.id}>
+              {pick && <td><PickRow id={d.id} label={`${cfg.title} ${d.no}`} /></td>}
               <td><Link href={`/${kind}/${slug}/${d.id}`} className="font-medium text-primary hover:underline">{fmt.n(d.no)}</Link></td>
               <td className="whitespace-nowrap">{fmt.date(d.date)}</td><td>{cfg.party(d)}</td>
               <td className="max-w-md truncate">{d.lines.slice(0, 3).map((l: any) => l.item?.name ?? l.description).join(", ")}{d.lines.length > 3 && ` +${fmt.n(d.lines.length - 3)}`}</td>

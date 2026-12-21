@@ -30,7 +30,7 @@ const grid = "grid gap-x-4 gap-y-3.5 sm:grid-cols-2 lg:grid-cols-3";
 const TYPES = { CONSUMABLE: L.kharcha, NON_CONSUMABLE: L.khapne };
 
 const OTHER = "अन्य";
-function UnitField({ initial, units }: { initial: string; units: UnitRow[] }) {
+export function UnitField({ initial, units }: { initial: string; units: UnitRow[] }) {
   const [pick, setPick] = useState(!initial || units.some(([u]) => u === initial) ? initial : OTHER);
   const [own, setOwn] = useState(pick === OTHER ? initial : "");
   const [error, setError] = useState("");
@@ -46,7 +46,7 @@ function UnitField({ initial, units }: { initial: string; units: UnitRow[] }) {
   return (
     <div>
       <span className="mb-1 block text-sm font-medium">{L.unit}<span className="text-red-700"> *</span></span>
-      <Combo label={L.unit} placeholder="एकाइ छान्नुहोस्…" hint="एकाइ खोज्नुहोस् वा नयाँ लेख्नुहोस्" options={options} value={pick} onChange={setPick} canAdd={isUnitName} onAdd={add} onDelete={remove} />
+      <Combo label={L.unit} placeholder="एकाइ छान्नुहोस्…" hint="एकाइ खोज्नुहोस् वा नयाँ लेख्नुहोस्" options={options} value={pick} onChange={setPick} canAdd={isUnitName} onAdd={add} addLabel="नयाँ एकाइ थप्नुहोस्" onDelete={remove} />
       {other && <Input className="mt-2" aria-label="अन्य एकाइ" placeholder="एकाइको नाम लेख्नुहोस्" required maxLength={50} value={own} onChange={(e) => setOwn(e.target.value)}
         pattern={own === initial ? undefined : ".*[^0-9०-९.,\\s].*"} title="एकाइको नाम लेख्नुहोस्, सङ्ख्या मात्र होइन" />}
       <input type="hidden" name="unit" value={other ? own : pick} />

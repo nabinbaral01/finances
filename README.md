@@ -88,6 +88,10 @@ PostgreSQL itself also refuses negative balances, edits to posted ledger figures
 
 Nobody except an एडमिन can approve, recommend or reverse a document they prepared. The audit log records each step an admin takes.
 
+## Recycle bin
+
+An admin can delete one form, ticked forms, or every form of the open year (सेटिङ, asks for the password). `src/lib/services/recycle.ts` copies every affected row as JSONB, undoes its effect on stock and assets, and can put it back exactly. Forms that depend on each other, or used each other's stock, move together. Opening-stock दाखिला stay on "delete all". The database lets a ledger row go only if its copy is in the bin, and lets a copy go only once its row is back. A migration that adds a required column to a copied table must also fill it in `RecycleRow.data`.
+
 ## Tests
 
 ```bash

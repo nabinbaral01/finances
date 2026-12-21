@@ -155,7 +155,7 @@ async function undoReceiptStock(ctx: Ctx, doc: any) {
   }
 }
 
-async function returnToLots(tx: Tx, r: { itemId: string; lotId: string | null; outQty: Num; outAmount: Num }) {
+export async function returnToLots(tx: Tx, r: { itemId: string; lotId: string | null; outQty: Num; outAmount: Num }) {
   if (r.lotId) {
     await tx.stockLot.update({ where: { id: r.lotId }, data: { qtyRemaining: { increment: r.outQty.toString() }, amountRemaining: { increment: r.outAmount.toString() } } });
     return;

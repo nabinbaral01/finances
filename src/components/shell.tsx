@@ -4,16 +4,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import type { Role } from "@prisma/client";
-import { Boxes, ChevronDown, ClipboardCheck, FileClock, History, Home, KeyRound, ListTree, LogOut, Menu, Settings, Sofa, Users, X } from "lucide-react";
+import { Boxes, ChevronDown, ClipboardCheck, FileClock, History, Home, KeyRound, ListTree, LogOut, Menu, Settings, Sofa, Trash2, Users, X } from "lucide-react";
 import { L } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { DigitToggle, FySelect } from "./prefs";
 
-// In the order the work happens: ask, buy, receive, pay, hand out, then the ledger all of it ends up in.
+// The order the office asked for: the same four first in both groups. The other खर्च हुने forms are linked from /kharcha.
 const sub = (kind: "khapne" | "kharcha"): [string, string][] => [
-  [`/${kind}/maag`, L.requisition], [`/${kind}/kharid-adesh`, L.purchaseOrder], [`/${kind}/dakhila`, L.receipt], [`/${kind}/bhuktani`, L.payment],
-  ...(kind === "khapne" ? [["/khapne/hastantaran", L.transfer], ["/khapne/nisarga", L.disposal]] : [["/kharcha/nikasa", L.issue], ["/kharcha/hastantaran", L.transfer]]) as [string, string][],
+  [`/${kind}/kharid-adesh`, L.purchaseOrder], [`/${kind}/dakhila`, L.receipt], [`/${kind}/maag`, L.requisition],
   [`/${kind}/khata`, kind === "khapne" ? L.ledgerAsset : L.ledgerConsumable],
+  ...(kind === "khapne" ? [["/khapne/bhuktani", L.payment], ["/khapne/hastantaran", L.transfer], ["/khapne/nisarga", L.disposal]] : []) as [string, string][],
 ];
 
 export function Shell({ user, office, fyId, fys, dev, children }: {
@@ -58,7 +58,7 @@ export function Shell({ user, office, fyId, fys, dev, children }: {
           {staff && <div className="mt-3 space-y-0.5 border-t border-line pt-3">
             {link("/items", L.items, ClipboardCheck)}{link("/assets", L.assets, ListTree)}{link("/inspection", L.inspection, FileClock)}{link("/reports", L.reports, History)}
             {(user.role === "ADMIN" || user.role === "AUDITOR") && link("/audit", L.audit, KeyRound)}
-            {user.role === "ADMIN" && <>{link("/users", L.users, Users)}{link("/settings", L.settings, Settings)}</>}
+            {user.role === "ADMIN" && <>{link("/users", L.users, Users)}{link("/recycle-bin", L.recycleBin, Trash2)}{link("/settings", L.settings, Settings)}</>}
           </div>}
         </nav>
       </aside>

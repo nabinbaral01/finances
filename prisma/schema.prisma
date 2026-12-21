@@ -138,6 +138,7 @@ model Office {
   transfers              Transfer[]
   disposals              Disposal[]
   paymentRecommendations PaymentRecommendation[]
+  recycleBatches         RecycleBatch[]
 }
 
 model User {
@@ -158,6 +159,7 @@ model User {
   auditLogs                        AuditLog[]
   inspections                      Inspection[]
   assignments                      AssetAssignment[]
+  recycleBatches                   RecycleBatch[]
   financedPOs                      PurchaseOrder[]         @relation("PurchaseOrderFinance")
   storeChecks                      Requisition[]           @relation("RequisitionStore")
   requisitionPrepared              Requisition[]           @relation("RequisitionPrepared")
@@ -210,6 +212,7 @@ model FiscalYear {
   transfers              Transfer[]
   disposals              Disposal[]
   paymentRecommendations PaymentRecommendation[]
+  recycled               RecycleRecord[]
 
   @@unique([officeId, startYear])
 }
@@ -846,17 +849,74 @@ model Inspection {
 }
 
 model InspectionLine {
-  id           String          @id @default(cuid())
-  inspectionId String
-  inspection   Inspection      @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
-  sn           Int
-  itemId       String
-  item         Item            @relation(fields: [itemId], references: [id])
-  assetUnitId  String?
-  assetUnit    AssetUnit?      @relation(fields: [assetUnitId], references: [id])
-  ledgerQty    Decimal         @db.Decimal(14, 3)
-  ledgerAmount Decimal         @db.Decimal(14, 2)
-  countedQty   Decimal?        @db.Decimal(14, 3)
-  condition    AssetCondition?
-  remarks      String?
+  id            String          @id @default(cuid())
+  inspectionId  String
+  inspection    Inspection      @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  sn            Int
+  itemId        String
+  item          Item            @relation(fields: [itemId], references: [id])
+  assetUnitId   String?
+  assetUnit     AssetUnit?      @relation(fields: [assetUnitId], references: [id])
+  ledgerQty     Decimal         @db.Decimal(14, 3)
+  ledgerAmount  Decimal         @db.Decimal(14, 2)
+  countedQty    Decimal?        @db.Decimal(14, 3)
+  condition     AssetCondition?
+  remarks       String?
+  /// set while the asset is in the recycle bin, so the report still shows its number
+  removedUnitId String?
+  removedUnitNo String?
+}
+
+/// Recycle bin: one batch per delete. Written only by src/lib/services/recycle.ts
+model RecycleBatch {
+  id          String          @id @default(cuid())
+  officeId    String
+  office      Office          @relation(fields: [officeId], references: [id])
+  all         Boolean         @default(false)
+  deletedById String
+  deletedBy   User            @relation(fields: [deletedById], references: [id])
+  deletedAt   DateTime        @default(now())
+  /// costing method at the time; stock cannot be put back under a different one
+  issueMethod IssueMethod
+  /// document counters before a "delete all", as { formType: lastNo }
+  counters    Json?
+  records     RecycleRecord[]
+  rows        RecycleRow[]
+
+  @@index([officeId, deletedAt])
+}
+
+/// What the bin page lists. Records with the same group are restored together.
+model RecycleRecord {
+  docId       String       @id
+  batchId     String
+  batch       RecycleBatch @relation(fields: [batchId], references: [id])
+  group       Int
+  /// a DocType, or INSPECTION
+  type        String
+  itemType    ItemType
+  fyId        String
+  fy          FiscalYear   @relation(fields: [fyId], references: [id])
+  no          Int?
+  date        DateTime     @db.Date
+  status      String
+  description String
+  amount      Decimal?     @db.Decimal(16, 2)
+
+  @@index([batchId, group])
+}
+
+/// Exact copy of one database row (to_jsonb). A migration that adds a required column to a
+/// copied table must fill it in here too, or older batches cannot be restored.
+model RecycleRow {
+  id        BigInt       @id @default(autoincrement())
+  batchId   String
+  batch     RecycleBatch @relation(fields: [batchId], references: [id])
+  docId     String
+  tableName String
+  rowId     String
+  data      Json
+
+  @@index([tableName, rowId])
+  @@index([batchId, tableName, docId])
 }

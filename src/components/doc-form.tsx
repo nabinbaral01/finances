@@ -9,8 +9,10 @@ import { daysBetween } from "@/lib/dates";
 import { toLatin } from "@/lib/format";
 import { L } from "@/lib/i18n";
 import { D, docTotals } from "@/lib/ledger/math";
+import type { Unit } from "@/lib/units";
 import { BsDate } from "./bs-date";
 import { Combo } from "./combo";
+import { NewItemDialog } from "./new-item";
 import { useFmt } from "./prefs";
 import { Alert, Button, Input, Labeled, Select } from "./ui";
 
@@ -21,13 +23,16 @@ type Row = Record<string, any> & { key: number };
 const numeric = (v: unknown) => /^\d+(\.\d*)?$/.test(String(v ?? "").trim());
 const FOCUSABLE = "input:not([type=hidden]),select,button[type=button]:not([tabindex='-1']),button[type=submit]";
 
-export function DocForm({ type, itemType, id, initial, items, units, suppliers, vatRate }: {
-  type: DocType; itemType: ItemType; id: string | null; initial: any; items: FormItem[]; units: FormUnit[]; suppliers: FormSupplier[]; vatRate: string;
+export function DocForm({ type, itemType, id, initial, items, units, suppliers, vatRate, unitNames, nextCode, canAddItem }: {
+  type: DocType; itemType: ItemType; id: string | null; initial: any; items: FormItem[]; units: FormUnit[]; suppliers: FormSupplier[]; vatRate: string; unitNames: Unit[]; nextCode: string; canAddItem: boolean;
 }) {
   const cfg = DOCS[type], f = useFmt(), router = useRouter();
   const [head, setHead] = useState<any>(() => { const { lines, ...h } = initial; return h; });
   const [rows, setRows] = useState<Row[]>(() => (initial.lines?.length ? initial.lines : [{}]).map((l: any, i: number) => ({ ...l, key: i })));
   const [error, setError] = useState("");
+  const [adding, setAdding] = useState<{ row: number; name: string } | null>(null);
+  // A new item has no stock to give out, and a receipt may only hold what its order lists.
+  const mayAdd = canAddItem && (type === "REQUISITION" || type === "PURCHASE_ORDER" || (type === "RECEIPT" && !initial.purchaseOrderId));
   const [busy, go] = useTransition();
   const cols = cfg.cols.filter((c) => !c.only || c.only === itemType);
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
@@ -82,7 +87,8 @@ export function DocForm({ type, itemType, id, initial, items, units, suppliers, 
     switch (c.kind) {
       case "item": return (
         <>
-          <Combo label={label} options={itemOptions} value={r.itemId ?? ""} onChange={(v) => putRow(r.key, { itemId: v, spec: byId.get(v)?.spec ?? "" })} />
+          <Combo label={label} options={itemOptions} value={r.itemId ?? ""} onChange={(v) => putRow(r.key, { itemId: v, spec: byId.get(v)?.spec ?? "" })}
+            onCreate={mayAdd ? (name) => setAdding({ row: r.key, name }) : undefined} createLabel="नयाँ सामान थप्नुहोस्" />
           {it && <span className="mt-0.5 block text-xs text-muted">{L.code} {it.code}</span>}
         </>
       );
@@ -114,6 +120,7 @@ export function DocForm({ type, itemType, id, initial, items, units, suppliers, 
   };
 
   return (
+    <>
     <form onSubmit={(e) => { e.preventDefault(); submit(); }} onKeyDown={onKeyDown}>
       {error && <Alert tone="red">{error}</Alert>}
       {late && <Alert>सामान प्राप्त भएको ७ दिनभन्दा बढी भइसकेको छ। ढिलाइको कारण कैफियतमा उल्लेख गर्नुहोस्।</Alert>}
@@ -154,5 +161,8 @@ export function DocForm({ type, itemType, id, initial, items, units, suppliers, 
         <Button variant="outline" onClick={() => router.back()}>{L.cancel}</Button>
       </div>
     </form>
+    {adding && <NewItemDialog name={adding.name} code={nextCode} itemType={itemType} units={unitNames} onClose={() => setAdding(null)}
+      onSaved={({ id: itemId, spec }) => { putRow(adding.row, { itemId, spec }); setAdding(null); }} />}
+    </>
   );
 }

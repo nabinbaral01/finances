@@ -7,8 +7,8 @@ import { DOCS } from "@/lib/docs/config";
 import { L } from "@/lib/i18n";
 
 const PAGE = 50;
-const ACTION: Record<string, string> = { CREATE: "सिर्जना", UPDATE: "सम्पादन", STORE_CHECK: "मौज्दात जाँच", RECOMMEND: "सिफारिस", BUDGET_CONFIRM: "बजेट पुष्टि", APPROVE: "स्वीकृत", RETURN: "फिर्ता", CANCEL: "रद्द", REVERSE: "उल्टो प्रविष्टि", CUSTODY: "जिम्मा", YEAR_CLOSE: "वर्ष बन्द", FINALIZE: "अन्तिम", PASSWORD: "पासवर्ड" };
-const ENTITY: Record<string, string> = { ITEM: "सामान", USER: "प्रयोगकर्ता", OFFICE: "कार्यालय", ASSET_UNIT: "सम्पत्ति", FISCAL_YEAR: "आर्थिक वर्ष", INSPECTION: "निरीक्षण", ...Object.fromEntries(Object.entries(DOCS).map(([k, d]) => [k, d.title])) };
+const ACTION: Record<string, string> = { CREATE: "सिर्जना", UPDATE: "सम्पादन", STORE_CHECK: "मौज्दात जाँच", RECOMMEND: "सिफारिस", BUDGET_CONFIRM: "बजेट पुष्टि", APPROVE: "स्वीकृत", RETURN: "फिर्ता", CANCEL: "रद्द", REVERSE: "उल्टो प्रविष्टि", CUSTODY: "जिम्मा", YEAR_CLOSE: "वर्ष बन्द", FINALIZE: "अन्तिम", PASSWORD: "पासवर्ड", DELETE: "मेटाइयो", RESTORE: "पुनःस्थापना" };
+const ENTITY: Record<string, string> = { ITEM: "सामान", USER: "प्रयोगकर्ता", OFFICE: "कार्यालय", ASSET_UNIT: "सम्पत्ति", FISCAL_YEAR: "आर्थिक वर्ष", INSPECTION: "निरीक्षण", RECYCLE_BIN: "रिसाइकल बिन", ...Object.fromEntries(Object.entries(DOCS).map(([k, d]) => [k, d.title])) };
 const SKIP = /^(id|officeId|updatedAt|preparedAt|createdAt|.*ById|docId)$/;
 const str = (v: unknown) => v == null || v === "" ? "—" : typeof v === "object" ? (Array.isArray(v) ? `${v.length} पङ्क्ति: ` : "") + JSON.stringify(v) : String(v);
 

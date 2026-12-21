@@ -2,20 +2,27 @@ import "server-only";
 import type { DocType, ItemType } from "@prisma/client";
 import { db, plain } from "../db";
 import { todayIso, isoOf } from "../dates";
+import { toLatin } from "../format";
 import { D, sum } from "../ledger/math";
+import { unitsOf } from "../units";
 import { receiptTotals, remainingQty } from "../services/documents";
 
 /** Pickers for the entry form. Stock comes from the lots, not from typed figures. */
 export async function formOptions(officeId: string, type: DocType, itemType: ItemType) {
   const needItems = type !== "PAYMENT" && type !== "DISPOSAL";
-  const [items, lots, units, suppliers] = await Promise.all([
+  const [items, lots, units, suppliers, office, codes] = await Promise.all([
     needItems ? db.item.findMany({ where: { officeId, type: itemType, active: true }, orderBy: { code: "asc" } }) : [],
     itemType === "CONSUMABLE" ? db.stockLot.groupBy({ by: ["itemId"], where: { officeId }, _sum: { qtyRemaining: true } }) : [],
     itemType === "NON_CONSUMABLE" && (type === "TRANSFER" || type === "DISPOSAL") ? db.assetUnit.findMany({ where: { officeId, status: "ACTIVE" }, include: { item: true }, orderBy: { idNo: "asc" } }) : [],
     type === "PURCHASE_ORDER" || type === "RECEIPT" ? db.supplier.findMany({ where: { officeId }, orderBy: { name: "asc" } }) : [],
+    db.office.findUniqueOrThrow({ where: { id: officeId }, select: { unitNames: true } }),
+    db.item.findMany({ where: { officeId }, select: { code: true } }),
   ]);
   const stock = new Map(lots.map((l) => [l.itemId, l._sum.qtyRemaining?.toString() ?? "0"]));
+  // A code to start from when an item is added on the form: one more than the highest plain number in use.
+  const used = codes.map((c) => toLatin(c.code)).filter((c) => /^\d{1,9}$/.test(c)).map(Number);
   return {
+    unitNames: unitsOf(office), nextCode: String(Math.max(0, ...used) + 1),
     items: items.map((i) => ({ id: i.id, code: i.code, name: i.name, unit: i.unit, spec: i.spec, stock: stock.get(i.id) ?? "0" })),
     units: units.map((u) => ({ id: u.id, idNo: u.idNo, name: u.item.name, model: u.model, cost: u.cost.toString(), holder: u.holder })),
     suppliers: suppliers.map(({ name, address, pan, phone }) => ({ name, address, pan, phone })),

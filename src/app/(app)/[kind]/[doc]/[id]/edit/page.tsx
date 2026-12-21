@@ -21,7 +21,7 @@ export default async function EditDoc({ params }: { params: Promise<{ kind: stri
   return (
     <>
       <PageHead crumbs={[[L[kind], `/${kind}`], [cfg.title, `/${kind}/${slug}`], [L.edit]]} title={`${cfg.title} — ${L.edit}`} />
-      <DocForm type={cfg.type} itemType={itemType} id={id} initial={initial} vatRate={(row.vatRate ?? office.vatRate).toString()} {...options} />
+      <DocForm type={cfg.type} itemType={itemType} id={id} initial={initial} vatRate={(row.vatRate ?? office.vatRate).toString()} canAddItem={user.role === "ADMIN" || user.role === "STOREKEEPER"} {...options} />
     </>
   );
 }

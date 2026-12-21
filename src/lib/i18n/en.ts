@@ -19,7 +19,7 @@ const en: Dict = {
   fiscalYear: "Fiscal year", search: "Search", from: "From", to: "To", all: "All", newDoc: "New", save: "Save", cancel: "Cancel", edit: "Edit", print: "Print / PDF", excel: "Excel",
   addRow: "Add row", removeRow: "Remove", subtotal: "Subtotal", vat: "VAT", grandTotal: "Grand total", empty: "Nothing here yet.",
   approve: "Approve", recommend: "Recommend", confirmBudget: "Confirm budget", returnDoc: "Send back", reverse: "Reverse", cancelDoc: "Cancel document", reason: "Reason",
-  home: "Home", items: "Item master", assets: "Assets & custody", inspection: "Physical verification", reports: "Reports", audit: "Audit log", users: "Users", settings: "Settings", logout: "Sign out", login: "Sign in",
+  home: "Home", items: "Item master", assets: "Assets & custody", inspection: "Physical verification", reports: "Reports", audit: "Audit log", recycleBin: "Recycle bin", users: "Users", settings: "Settings", logout: "Sign out", login: "Sign in",
   totalItems: "Items", totalValue: "Stock value", pending: "Pending approval", lowStock: "Low stock", email: "Email", password: "Password",
   statuses: { DRAFT: "Draft", RECOMMENDED: "Recommended", APPROVED: "Approved", REVERSED: "Reversed", CANCELLED: "Cancelled" },
   sources: { PURCHASE: "Purchase", TRANSFER_IN: "Transfer in", GRANT: "Grant", DONATION: "Donation", OTHER: "Other", OPENING: "Opening balance" },

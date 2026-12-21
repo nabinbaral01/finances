@@ -14,8 +14,8 @@ export default async function KindPage({ params }: { params: Promise<{ kind: str
   const { user, fy, office, fmt } = await getCtx();
   const itemType = KIND_TYPE[kind], requester = user.role === "REQUESTER";
   const waiting = async (t: DocType) => (db as any)[DOCS[t].delegate].count({ where: { officeId: office.id, fyId: fy.id, itemType, status: { in: ["DRAFT", "RECOMMENDED"] }, ...(requester && { preparedById: user.id }) } }) as Promise<number>;
-  const main = [["REQUISITION", ClipboardList], ["PURCHASE_ORDER", FilePlus2], ["RECEIPT", FileInput]] as const;
-  const more: DocType[] = kind === "khapne" ? ["PAYMENT", "TRANSFER", "DISPOSAL"] : ["PAYMENT", "ISSUE", "TRANSFER"];
+  const main = [["PURCHASE_ORDER", FilePlus2], ["RECEIPT", FileInput], ["REQUISITION", ClipboardList]] as const; // same order as the menu
+  const more: DocType[] = kind === "khapne" ? ["PAYMENT", "TRANSFER", "DISPOSAL"] : ["ISSUE", "PAYMENT", "TRANSFER"];
   const box = "flex min-h-32 flex-col justify-between rounded-lg border border-line p-5 transition-colors hover:border-primary hover:bg-primary-soft/40";
   const cards = await Promise.all(main.filter(([t]) => !requester || t === "REQUISITION").map(async ([t, Icon]) => {
     const n = await waiting(t);

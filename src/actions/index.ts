@@ -8,19 +8,21 @@ import { db, officeTx } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { getUser } from "@/lib/context";
 import { DOCS, DEFAULT_FORM_NUMBERS } from "@/lib/docs/config";
+import { isoOf } from "@/lib/dates";
 import { toLatin } from "@/lib/format";
 import { DEFAULT_UNITS, isUnitName } from "@/lib/units";
 import * as docs from "@/lib/services/documents";
 import * as admin from "@/lib/services/admin";
+import * as bin from "@/lib/services/recycle";
 
 export type Result = { ok: true; id?: string } | { ok: false; error: string };
 
-async function run(fn: (u: docs.Actor) => Promise<string | void>): Promise<Result> {
+async function run(fn: (u: docs.Actor) => Promise<string | void>, changes = true): Promise<Result> {
   const user = await getUser();
   if (!user) return { ok: false, error: "कृपया फेरि लगइन गर्नुहोस्।" };
   try {
     const id = await fn({ id: user.id, role: user.role, officeId: user.officeId, name: user.name });
-    revalidatePath("/", "layout");
+    if (changes) revalidatePath("/", "layout");
     return { ok: true, id: id ?? undefined };
   } catch (e) {
     if (e instanceof AppError) return { ok: false, error: e.message };
@@ -40,6 +42,27 @@ export async function saveDoc(type: DocType, itemType: ItemType, id: string | nu
 }
 export async function docAction(type: DocType, id: string, action: docs.Action, input: docs.ActionInput) {
   return run(async (u) => { need(isDoc(type)); await docs.runAction(u, type, id, action, input); });
+}
+
+/* रिसाइकल बिन. Role and password are checked in the service, inside the transaction. */
+export type BinRow = { docId: string; title: string; no: number | null; date: string; description: string; amount: string | null; group: number };
+export type BinPreview = { records: BinRow[]; linked: string[]; token: string };
+const binSel = z.union([z.object({ all: z.literal(true) }), z.object({ docs: z.array(z.object({ type: z.enum(Object.keys(DOCS) as [DocType, ...DocType[]]), id: z.string().max(50) })).min(1, "कम्तीमा एउटा कागजात छान्नुहोस्।").max(500) })]);
+export async function binPreview(input: bin.Selection): Promise<{ ok: true; preview: BinPreview } | { ok: false; error: string }> {
+  let preview!: BinPreview;
+  const r = await run(async (u) => {
+    const p = await bin.previewDelete(u, binSel.parse(input));
+    preview = { ...p, records: p.records.map((x) => ({ docId: x.docId, title: bin.binTitle(x.type), no: x.no, date: isoOf(x.date), description: x.description, amount: x.amount, group: x.group })) };
+  }, false);
+  return r.ok ? { ok: true, preview } : r;
+}
+export async function binDelete(input: bin.Selection, token: string, password?: string) {
+  return run(async (u) => { await bin.moveToBin(u, binSel.parse(input), String(token), typeof password === "string" ? password : undefined); });
+}
+export async function binRestore(batchId: string, docIds: string[] | null): Promise<{ ok: true; count: number; left: number; renumbered: string[] } | { ok: false; error: string }> {
+  let done!: { count: number; left: number; renumbered: string[] };
+  const r = await run(async (u) => { done = await bin.restore(u, String(batchId), z.array(z.string()).nullable().parse(docIds)); });
+  return r.ok ? { ok: true, ...done } : r;
 }
 
 const opt = (max = 300) => z.string().trim().max(max).nullish().transform((v) => v || null);

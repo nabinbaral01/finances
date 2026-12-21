@@ -1,3 +1,4 @@
+import { DeleteDoc } from "@/components/recycle";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Pencil } from "lucide-react";
@@ -69,6 +70,7 @@ export default async function DocPage({ params }: { params: Promise<{ kind: stri
         {doc.status === "DRAFT" && (doc.preparedById === user.id || user.role === "ADMIN") && <Button asChild variant="outline"><Link href={`/${kind}/${slug}/${id}/edit`}><Pencil />{L.edit}</Link></Button>}
         <PrintButton />
         <DocActions type={type} id={id} actions={actions} />
+        {user.role === "ADMIN" && doc.fy.status === "OPEN" && <DeleteDoc type={type} id={id} back={`/${kind}/${slug}`} />}
         {next.map(([h, l], i) => <Button key={h} asChild variant={i ? "outline" : "default"}><Link href={h}>{l}</Link></Button>)}
       </PageHead>
       {waiting && <Alert>{waiting}</Alert>}
