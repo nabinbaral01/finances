@@ -65,19 +65,36 @@ export function DocForm({ type, itemType, id, initial, items, units, suppliers, 
     const s = type === "PURCHASE_ORDER" ? suppliers.find((v) => v.name === name) : undefined;
     setHead((h: any) => ({ ...h, [k]: name, ...(s && { supplierAddress: s.address ?? "", supplierPan: s.pan ?? "", supplierPhone: s.phone ?? "" }) }));
   };
-  /** Picking a खर्च शीर्षक from Lekha's list also fills its क्रियाकलाप नं. (when the code has only one, or the typed one is not among them). */
-  const chooseHead = (code: string) => {
-    const latin = toLatin(code).trim(), acts = budgetHeads.filter((h) => h.code === latin);
-    setHead((h: any) => ({ ...h, expenseHead: code, ...(acts.length === 1 ? { activityNo: acts[0].activityNo } : acts.length && !acts.some((a) => a.activityNo === h.activityNo) ? { activityNo: "" } : {}) }));
-  };
-  const headActs = budgetHeads.filter((h) => h.code === toLatin(head.expenseHead ?? "").trim() && h.activityNo);
-  const budgetList: Record<string, string> = { budgetSubhead: "lekha-subheads", expenseHead: "lekha-heads", activityNo: "lekha-activities" };
-  const field = (x: Field) => {
-    if (x.name in budgetList && (budgetHeads.length || budgetSubheads.length)) return (
-      <Labeled key={x.name} label={x.label} required={x.required} hint={x.name === "expenseHead" ? "लेखाको बजेट शीर्षकबाट छान्नुहोस्" : undefined}>
-        <Input list={budgetList[x.name]} autoComplete="off" value={head[x.name] ?? ""} onChange={(e) => (x.name === "expenseHead" ? chooseHead(e.target.value) : put(x.name, e.target.value))} />
-      </Labeled>
+  /*
+   * खर्च शीर्षक and बजेट उपशीर्षक are picked from the Lekha system's budget heads (one row per head and
+   * क्रियाकलाप). Picking a head fills its क्रियाकलाप नं. too. A number typed in the search can still be kept.
+   */
+  const latin = (v: unknown) => toLatin(String(v ?? "")).trim();
+  const headOptions = useMemo(() => {
+    const o = budgetHeads.map((h) => ({ id: `${h.code}|${h.activityNo}`, label: `${h.code} — ${h.name}`, sub: h.activityNo ? `क्रियाकलाप नं. ${h.activityNo}` : undefined }));
+    const cur = `${latin(head.expenseHead)}|${latin(head.activityNo)}`;
+    return head.expenseHead && !o.some((x) => x.id === cur) ? [{ id: cur, label: String(head.expenseHead), sub: "लेखाको सूचीमा छैन" }, ...o] : o;
+  }, [budgetHeads, head.expenseHead, head.activityNo]);
+  const subheadOptions = useMemo(() => {
+    const o = budgetSubheads.map((s) => ({ id: s.code, label: `${s.code} — ${s.name}` }));
+    return head.budgetSubhead && !o.some((x) => x.id === latin(head.budgetSubhead)) ? [{ id: latin(head.budgetSubhead), label: String(head.budgetSubhead), sub: "लेखाको सूचीमा छैन" }, ...o] : o;
+  }, [budgetSubheads, head.budgetSubhead]);
+  const pickHead = (id: string) => { const [code, activityNo = ""] = id.split("|"); setHead((h: any) => ({ ...h, expenseHead: code, activityNo })); };
+  const budgetPicker = (x: Field) => {
+    const isHead = x.name === "expenseHead";
+    const options = isHead ? headOptions : subheadOptions;
+    const value = isHead ? (head.expenseHead ? `${latin(head.expenseHead)}|${latin(head.activityNo)}` : "") : latin(head.budgetSubhead);
+    return (
+      <div key={x.name}>
+        <span className="mb-1 block text-sm font-medium">{x.label}{x.required && <span className="text-red-700"> *</span>}</span>
+        <Combo label={x.label} options={options} value={value} placeholder="लेखाको बजेट शीर्षकबाट छान्नुहोस्…" hint="नम्बर वा नामले खोज्नुहोस्"
+          onChange={(id) => (isHead ? pickHead(id) : put(x.name, id))}
+          onCreate={(typed) => put(x.name, latin(typed))} createLabel="खोजेको नम्बर नै राख्नुहोस्" />
+      </div>
     );
+  };
+  const field = (x: Field) => {
+    if ((x.name === "expenseHead" && budgetHeads.length) || (x.name === "budgetSubhead" && budgetSubheads.length)) return budgetPicker(x);
     if (x.kind === "checkbox") return (
       <label key={x.name} className="flex items-center gap-2 self-end pb-2">
         <input type="checkbox" className="size-4 accent-primary" checked={!!head[x.name]} onChange={(e) => put(x.name, e.target.checked)} />{x.label}
@@ -145,11 +162,6 @@ export function DocForm({ type, itemType, id, initial, items, units, suppliers, 
         <Labeled label={L.remarks} className="sm:col-span-2"><Input value={head.remarks ?? ""} onChange={(e) => put("remarks", e.target.value)} /></Labeled>
       </section>
       <datalist id="suppliers">{suppliers.map((s) => <option key={s.name} value={s.name} />)}</datalist>
-      <datalist id="lekha-subheads">{budgetSubheads.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}</datalist>
-      <datalist id="lekha-heads">{[...new Map(budgetHeads.map((h) => [h.code, h])).values()].map((h) => (
-        <option key={h.code} value={h.code}>{budgetHeads.filter((x) => x.code === h.code).map((x) => x.name + (x.activityNo ? ` (क्रि. ${x.activityNo})` : "")).join(" / ")}</option>
-      ))}</datalist>
-      <datalist id="lekha-activities">{headActs.map((h) => <option key={h.activityNo} value={h.activityNo}>{h.name}</option>)}</datalist>
       <div className="overflow-x-auto rounded-md border border-line">
         <table className="w-full min-w-max border-collapse [&_td]:border [&_td]:border-line [&_td]:p-1.5 [&_td]:align-top [&_th]:border [&_th]:border-line [&_th]:bg-canvas [&_th]:px-2 [&_th]:py-2 [&_th]:text-left [&_th]:text-sm [&_th]:font-semibold">
           <thead><tr>
