@@ -91,6 +91,23 @@ export async function linkedUser(lu: LekhaUser, role: Role) {
   return u;
 }
 
+export type BudgetHead = { code: string; activityNo: string; name: string };
+export type BudgetSubhead = { code: string; name: string };
+/**
+ * Lekha's budget heads, offered in the खरिद आदेश and भुक्तानी सिफारिस forms: खर्च शीर्षक (active
+ * expense heads, each with its क्रियाकलाप नं.) and बजेट उपशीर्षक. Read only; Jinsi stores the numbers it picks.
+ */
+export async function lekhaBudgetHeads(): Promise<{ heads: BudgetHead[]; subheads: BudgetSubhead[] }> {
+  const [heads, subheads] = await Promise.all([
+    db.$queryRaw<BudgetHead[]>`
+      SELECT DISTINCT ON ("code", "activityNo") "code", "activityNo", "nameNe" AS "name"
+      FROM ${Prisma.raw(`"${LEKHA_SCHEMA}"."LedgerAccount"`)} WHERE "kind" = 'EXPENSE' AND "active"
+      ORDER BY "code", "activityNo", "sortOrder"`,
+    db.$queryRaw<BudgetSubhead[]>`SELECT DISTINCT ON ("code") "code", "nameNe" AS "name" FROM ${Prisma.raw(`"${LEKHA_SCHEMA}"."BudgetSubHead"`)} ORDER BY "code"`,
+  ]);
+  return { heads, subheads };
+}
+
 /** Password check for weighty actions: against the Lekha login when linked (old Jinsi-only rows keep their own). */
 export async function passwordOk(tx: Tx, jinsiUserId: string, password: string) {
   const me = await tx.user.findUniqueOrThrow({ where: { id: jinsiUserId } });
