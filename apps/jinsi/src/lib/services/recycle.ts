@@ -4,9 +4,9 @@
  * through JavaScript numbers. Every delete and restore is one officeTx(): all of it, or none.
  */
 import { createHash } from "node:crypto";
-import bcrypt from "bcryptjs";
 import { Prisma, type DocType, type ItemType } from "@prisma/client";
 import { officeTx, type Tx } from "../db";
+import { passwordOk } from "../lekha";
 import { AppError } from "../errors";
 import { DOCS } from "../docs/config";
 import { toDev } from "../format";
@@ -164,8 +164,8 @@ const lotsOf = (itemId: string) => Prisma.sql`(SELECT COALESCE(jsonb_agg(to_json
 export async function moveToBin(user: Actor, sel: Selection, token: string, password?: string) {
   onlyAdmin(user);
   if ("all" in sel) {
-    const me = await officeTx(user.officeId, (tx) => tx.user.findUniqueOrThrow({ where: { id: user.id } }));
-    must(await bcrypt.compare(password ?? "", me.passwordHash), "पासवर्ड मिलेन। केही पनि मेटाइएको छैन।");
+    // The Lekha login's password (one sign-in for both systems).
+    must(await officeTx(user.officeId, (tx) => passwordOk(tx, user.id, password ?? "")), "पासवर्ड मिलेन। केही पनि मेटाइएको छैन।");
   }
   return officeTx(user.officeId, async (tx) => {
     const p = await plan(tx, user, sel);

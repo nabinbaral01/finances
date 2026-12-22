@@ -8,16 +8,18 @@ services:
     runtime: node
     plan: free
     region: singapore
+    # Lekha (accounts) and Jinsi Khata (/jinsi) in one service and one database.
     buildCommand: >-
       npm ci &&
+      npm ci --prefix apps/jinsi &&
       npm run build:core &&
       npm run build -w @pa/web &&
-      cd apps/server && npx prisma generate && npm run build
+      (cd apps/server && npx prisma generate && npm run build) &&
+      npm run build:local --prefix apps/jinsi
     startCommand: >-
-      cd apps/server &&
-      npx prisma migrate deploy &&
-      npx ts-node --transpile-only prisma/seed-demo.ts &&
-      node dist/main.js
+      (cd apps/server && npx prisma migrate deploy && npx ts-node --transpile-only prisma/seed-demo.ts) &&
+      npm run db:migrate --prefix apps/jinsi &&
+      node scripts/start-all.js
     healthCheckPath: /
     envVars:
       - key: NODE_VERSION
@@ -33,6 +35,8 @@ services:
       - key: DEMO_LEKHA_PASSWORD
         sync: false
       - key: DEMO_AUDITOR_PASSWORD
+        sync: false
+      - key: DEMO_JINSI_PASSWORD
         sync: false
 
 databases:

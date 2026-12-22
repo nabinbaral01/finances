@@ -4,13 +4,52 @@ Government cash-basis accounting (म.ले.प. Form 203, Bank-Cash Book, Budg
 पाथीभरा क्षेत्र विकास समिति, ताप्लेजुङ. One voucher entry drives every book: books are always
 computed from approved voucher lines, never typed twice and never stored separately.
 
+## Lekha + जिन्सी खाता: one system
+
+This repository holds two systems that work as one website, with one database and one login:
+
+| Address | System | Code |
+|---|---|---|
+| `http://<pc>:3000/` | लेखा (accounts) | `apps/server`, `apps/web`, `packages/core` |
+| `http://<pc>:3000/jinsi/` | जिन्सी खाता (store and stock ledger) | `apps/jinsi` (Next.js), see [apps/jinsi/README.md](apps/jinsi/README.md) |
+
+**Users and roles.** All users are kept in one list: एडमिन → प्रयोगकर्ता in Lekha, open only to the main admin.
+
+| Lekha role | Lekha | Jinsi Khata |
+|---|---|---|
+| `SUPER_ADMIN`, प्रमुख (main admin, लेखा प्रमुख) | everything | Jinsi एडमिन, with a "लेखा प्रणाली" switch back |
+| `ACCOUNTANT`, `AUDITOR` | as before | no access |
+| `JINSI`, जिन्सी खाता मात्र | **no access**: every Lekha API call answers 403 `JINSI_ONLY`, and the Lekha screens send them to `/jinsi/` | the जिन्सी भूमिका chosen for them (स्टोरकिपर, माग गर्ने, सिफारिस, स्वीकृत, आर्थिक प्रशासन, लेखापरीक्षक or एडमिन) |
+
+A Jinsi-only user is never shown a link, menu or page of the Lekha system. Changing a user's role signs them out, so they come back into the right system.
+
+**How it fits together.**
+- **One database.** Lekha's tables stay in the `public` schema, exactly as before, so an existing Lekha database is not moved. Jinsi's tables live in the `jinsi` schema of the same database: Jinsi uses `DATABASE_URL` with `?schema=jinsi`. Every Jinsi transaction and trigger is pinned to that schema, so Jinsi's SQL can never touch a Lekha table, even where both have a table of the same name (`User`, `FiscalYear`, `AuditLog`).
+- **One login.** Lekha signs users in and sets its session cookie (`pa_session`). Jinsi reads that session from the shared database (`apps/jinsi/src/lib/lekha.ts`), and on a user's first visit it creates their Jinsi user row, linked by `lekhaUserId`. When the Jinsi office does not exist yet, it is created from Lekha's organisation, with the current fiscal year.
+- **One address.** The Lekha server forwards `/jinsi/*` to Jinsi (`JINSI_URL`, set by `scripts/start-all.js`). Jinsi listens on `127.0.0.1:3001` only.
+
+```bash
+npm install && npm run install:jinsi     # two installs: Jinsi keeps its own node_modules
+npm run build:all                        # core, Lekha web + server, Jinsi
+npm run db:migrate                       # Lekha (public schema), then Jinsi (jinsi schema)
+npm start                                # http://localhost:3000 and http://localhost:3000/jinsi/
+npm run dev                              # the same without building (ts-node + next dev)
+npm test && npm run test:jinsi           # Lekha tests; Jinsi unit + database tests (needs db:dev running)
+```
+
+Demo logins (`npm run db:seed:demo -w @pa/server`): `admin/Admin12345` (main admin, both systems), `lekha/Lekha12345`, `auditor/Audit12345` (Lekha only), and `jinsi/Jinsi12345` (Jinsi Khata only, स्टोरकिपर).
+
+**Vercel.** Make a second Vercel project from this repository with Root Directory `apps/jinsi`, and give it the same `DATABASE_URL` plus `MAIN_SITE_HOSTS=<the Lekha site's host>`. Then add this line to the top of `rewrites` in the main `vercel.json`, so `/jinsi` is served on the Lekha site's address (the shared login needs one address):
+`{ "source": "/jinsi/:path*", "destination": "https://<jinsi-project>.vercel.app/jinsi/:path*" }`. Until you add it, `/jinsi` is not served on Vercel; nothing else changes.
+
 ## Layout
 
 | Path | What |
 |---|---|
 | `packages/core` | Shared accounting core: integer-paisa money, TDS engine, Bikram Sambat calendar, amount-in-words, voucher rules. Used by both server and browser so previews match the server exactly. |
-| `apps/server` | NestJS + Prisma + PostgreSQL API. Also serves the built web app. |
+| `apps/server` | NestJS + Prisma + PostgreSQL API. Also serves the built web app, and forwards `/jinsi` to Jinsi Khata. |
 | `apps/web` | React + TypeScript + Tailwind UI (नेपाली / English, light/dark, offline fonts). |
+| `apps/jinsi` | जिन्सी खाता: Next.js + Prisma app, served at `/jinsi`. It has its own `node_modules` and is not an npm workspace, so the two Prisma clients stay apart. |
 
 ## Development
 

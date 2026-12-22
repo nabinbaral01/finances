@@ -7,6 +7,7 @@ import { Button, Empty, PageHead } from "@/components/ui";
 import { staffCtx } from "@/lib/context";
 import { fyLabel } from "@/lib/dates";
 import { L } from "@/lib/i18n";
+import { jinsiHref } from "@/lib/base";
 import { REPORTS, type RCol } from "@/lib/reports";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -24,7 +25,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
     <>
       <PageHead crumbs={[[L.reports, "/reports"], [def.title]]} title={def.title}>
         {def.range && <form className="flex items-center gap-2"><BsDate className="w-36" name="from" value={from} label={L.from} /><span>—</span><BsDate className="w-36" name="to" value={to} label={L.to} /><Button type="submit" variant="outline">हेर्नुहोस्</Button></form>}
-        <Button asChild variant="outline"><a href={`/api/export/${slug}?${new URLSearchParams({ ...(from && { from }), ...(to && { to }) })}`}>{L.excel}</a></Button><PrintButton />
+        <Button asChild variant="outline"><a href={jinsiHref(`/api/export/${slug}?${new URLSearchParams({ ...(from && { from }), ...(to && { to }) })}`)}>{L.excel}</a></Button><PrintButton />
       </PageHead>
       {!r.rows.length ? <Empty /> : <Sheet office={office} formKey="" title={r.title} orientation="landscape">
         <div className="mb-2 flex justify-between"><KV k="आर्थिक वर्ष">{f.n(fyLabel(fy.startYear))}</KV>{(from || to) && <KV k="अवधि">{f.date(from ?? fy.startDate)} — {f.date(to ?? fy.endDate)}</KV>}</div>

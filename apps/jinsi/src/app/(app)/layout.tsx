@@ -8,7 +8,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const options = Object.fromEntries(fys.map((x) => [x.id, `आ.व. ${fmt.n(fyLabel(x.startYear))}${x.status === "CLOSED" ? " (बन्द)" : ""}`]));
   return (
     <FmtProvider dev={fmt.dev}>
-      <Shell user={{ name: user.name, role: user.role }} office={office.name} fyId={fy.id} fys={options} dev={fmt.dev}>{children}</Shell>
+      <Shell user={{ name: user.name, role: user.role, mainAdmin: user.mainAdmin }} office={office.name} fyId={fy.id} fys={options} dev={fmt.dev}>{children}</Shell>
     </FmtProvider>
   );
 }

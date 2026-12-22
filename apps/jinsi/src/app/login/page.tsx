@@ -1,17 +1,28 @@
 import { redirect } from "next/navigation";
-import { getUser } from "@/lib/context";
+import { getSession, getUser } from "@/lib/context";
 import { L } from "@/lib/i18n";
-import { LoginForm } from "./form";
+import { LEKHA_HOME } from "@/lib/base";
+import { SignOutButton, ToLogin } from "@/components/lekha-session";
 
 export const metadata = { title: "लगइन" };
+/**
+ * There is one login for the whole system: the Lekha login page. Signed in with Jinsi access → home.
+ * Not signed in → sent to that login page. Signed in without Jinsi access (Lekha-only staff) → told so.
+ */
 export default async function Login() {
   if (await getUser()) redirect("/");
+  const session = await getSession();
   return (
     <main className="grid min-h-screen place-items-center bg-canvas p-4">
       <div className="w-full max-w-sm rounded-lg border border-line bg-white p-7">
-        <h1 className="text-2xl font-semibold text-primary">{L.app}</h1>
-        <p className="mb-6 text-muted">कार्यालयको खाताबाट लगइन गर्नुहोस्।</p>
-        <LoginForm />
+        <h1 className="mb-3 text-2xl font-semibold text-primary">{L.app}</h1>
+        {session ? <>
+          <p className="mb-5">तपाईंको खाता ({session.username}) लाई जिन्सी खाता हेर्ने अनुमति छैन। अनुमति मुख्य एडमिनले दिनुहुन्छ।</p>
+          <div className="flex flex-wrap items-center gap-4">
+            <a href={LEKHA_HOME} className="text-primary underline">पछाडि जानुहोस्</a>
+            <SignOutButton className="flex items-center gap-2 rounded border border-line px-3 py-1.5 hover:bg-canvas" />
+          </div>
+        </> : <><p className="mb-4 text-muted">लगइन पृष्ठमा लगिँदैछ…</p><ToLogin /></>}
       </div>
     </main>
   );

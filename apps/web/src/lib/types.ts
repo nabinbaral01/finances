@@ -1,11 +1,15 @@
 /** Shapes returned by the API. Money is always an exact decimal string ("78050.00"). */
 export type Money = string;
-export type Role = 'SUPER_ADMIN' | 'ACCOUNTANT' | 'AUDITOR';
+/** JINSI: जिन्सी खाता मात्र (Jinsi Khata only, never Lekha). SUPER_ADMIN heads both. */
+export type Role = 'SUPER_ADMIN' | 'ACCOUNTANT' | 'AUDITOR' | 'JINSI';
+/** Roles inside Jinsi Khata, for JINSI users. */
+export const JINSI_ROLES = ['ADMIN', 'STOREKEEPER', 'REQUESTER', 'RECOMMENDER', 'APPROVER', 'FINANCE', 'AUDITOR'] as const;
+export type JinsiRole = (typeof JINSI_ROLES)[number];
 export type Source = 'INTERNAL' | 'GRANT';
 export type Nature = 'CAPITAL' | 'RECURRENT';
 export type VoucherStatus = 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'CANCELLED';
 
-export interface User { id: string; username: string; fullName: string; post: string; role: Role; language: 'ne' | 'en'; orgId: string }
+export interface User { id: string; username: string; fullName: string; post: string; role: Role; jinsiRole: JinsiRole | null; language: 'ne' | 'en'; orgId: string }
 export interface Fund { id: string; source: Source; nature: Nature; nameNe: string; nameEn: string }
 export interface FiscalYear { id: string; code: string; startBs: string; endBs: string; closed: boolean; startYear: number }
 export interface TaxRule { id: string; code: string; nameNe: string; nameEn: string; rateBp: number; excludeVat: boolean; effectiveFromBs: string; active: boolean }

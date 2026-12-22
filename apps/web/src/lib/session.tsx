@@ -39,7 +39,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const meta = useQuery({ queryKey: ['meta'], queryFn: () => api<Meta>('/meta'), enabled: !!user });
+  // JINSI users (जिन्सी खाता मात्र) load nothing from Lekha: App sends them to /jinsi/.
+  const meta = useQuery({ queryKey: ['meta'], queryFn: () => api<Meta>('/meta'), enabled: !!user && user.role !== 'JINSI' });
   const fy = meta.data?.fiscalYears.find((f) => f.id === (fyId ?? meta.data?.currentFiscalYearId));
 
   const value: Session = {

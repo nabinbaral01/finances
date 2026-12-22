@@ -2,7 +2,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { ItemType } from "@prisma/client";
-import { addUnit, assignAssets, changePassword, closeYear, deleteUnit, saveInspection, saveItem, saveOffice, saveUser, startInspection, type Result } from "@/actions";
+import { addUnit, assignAssets, closeYear, deleteUnit, saveInspection, saveItem, saveOffice, saveUser, startInspection, type Result } from "@/actions";
 import { toLatin } from "@/lib/format";
 import { L } from "@/lib/i18n";
 import { D } from "@/lib/ledger/math";
@@ -76,33 +76,21 @@ export function ItemForm({ item, categories, units }: { item: any; categories: s
   );
 }
 
+/** Name, login, role, post and password are kept in the Lekha system's user list; only the शाखा is Jinsi's own. */
 export function UserForm({ user }: { user: any }) {
   const { run, busy, note } = useSave(), router = useRouter();
+  const show = (label: string, value: React.ReactNode) => <Labeled label={label}><p className="flex h-9 items-center rounded-md border border-line bg-canvas px-3">{value || "—"}</p></Labeled>;
   return (
-    <form onSubmit={(e) => { const v = values(e); run(() => saveUser(user?.id ?? null, { ...v, active: v.active === "on" }), () => router.push("/users")); }}>
+    <form onSubmit={(e) => { const v = values(e); run(() => saveUser(user.id, { department: v.department }), () => router.push("/users")); }}>
       {note}
       <div className={grid}>
-        <Labeled label={L.name} required><Input name="name" required defaultValue={user?.name} /></Labeled>
-        <Labeled label={L.email} required><Input name="email" type="email" required defaultValue={user?.email} autoComplete="off" /></Labeled>
-        <Labeled label="भूमिका" required><Select name="role" options={L.roles} defaultValue={user?.role ?? "REQUESTER"} /></Labeled>
-        <Labeled label={L.post}><Input name="post" defaultValue={user?.post ?? ""} /></Labeled>
-        <Labeled label={L.department}><Input name="department" defaultValue={user?.department ?? ""} /></Labeled>
-        <Labeled label={user ? "नयाँ पासवर्ड" : L.password} required={!user} hint={user ? "नबदल्ने भए खाली छोड्नुहोस्" : "कम्तीमा १० अक्षर"}><Input name="password" type="password" required={!user} autoComplete="new-password" /></Labeled>
-        <Check name="active" label="सक्रिय" on={user?.active ?? true} />
+        {show(L.name, user.name)}
+        {show("प्रयोगकर्ता नाम", user.email)}
+        {show("भूमिका", L.roles[user.role as keyof typeof L.roles])}
+        {show(L.post, user.post)}
+        <Labeled label={L.department}><Input name="department" defaultValue={user.department ?? ""} /></Labeled>
       </div>
       <Button type="submit" className="mt-6" disabled={busy}>{L.save}</Button>
-    </form>
-  );
-}
-
-export function PasswordForm() {
-  const { run, busy, note } = useSave();
-  return (
-    <form className="max-w-sm space-y-4" onSubmit={(e) => { const form = e.currentTarget, v = values(e); run(() => changePassword(v.current, v.next), () => form.reset()); }}>
-      {note}
-      <Labeled label="हालको पासवर्ड" required><Input name="current" type="password" required autoComplete="current-password" /></Labeled>
-      <Labeled label="नयाँ पासवर्ड" required hint="कम्तीमा १० अक्षर"><Input name="next" type="password" required minLength={10} autoComplete="new-password" /></Labeled>
-      <Button type="submit" disabled={busy}>{L.save}</Button>
     </form>
   );
 }

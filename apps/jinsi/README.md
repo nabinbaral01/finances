@@ -1,60 +1,35 @@
 # जिन्सी खाता
 
 Web app that replaces the paper म.ले.प. जिन्सी forms for Nepali federal, provincial and local offices.
-Next.js 15 (App Router), TypeScript, Tailwind CSS, Prisma, PostgreSQL, NextAuth.
+Next.js 15 (App Router), TypeScript, Tailwind CSS, Prisma, PostgreSQL.
+
+It is part of the Lekha system in this repository (see the [main README](../../README.md)):
+
+- **Address.** Served at `/jinsi` (`basePath`) on the Lekha site. The Lekha server forwards `/jinsi/*` here.
+- **Login.** Lekha's login (`src/lib/lekha.ts`). Jinsi has no password table or login form of its own.
+- **Users.** Users and roles are kept in Lekha's एडमिन → प्रयोगकर्ता, by the main admin. The Lekha `SUPER_ADMIN` is Jinsi एडमिन. A Lekha user with role `JINSI` (जिन्सी खाता मात्र) gets the Jinsi role chosen for them and never sees Lekha. `ACCOUNTANT` and `AUDITOR` cannot open Jinsi. Here an admin sets only each user's शाखा.
+- **Database.** Lekha's database (`DATABASE_URL`), with Jinsi's tables in the `jinsi` schema (`scripts/db-url.mjs`). Lekha's tables stay in `public`.
 
 ## Run it on your computer
 
-Needs Node.js 20 or newer. PostgreSQL is included for local use, so Docker is not required.
+From the main folder (Node.js 22 or newer; PostgreSQL is included, no Docker):
 
 ```bash
-npm install
-cp .env.example .env        # then set NEXTAUTH_SECRET
-npm run db:local            # terminal 1: starts PostgreSQL on port 5599, leave it open
-npm run db:migrate          # terminal 2
-npm run db:seed             # demo office, items and one full cycle
-npm run dev                 # http://localhost:3000
+npm install && npm run install:jinsi
+copy apps\server\.env.example apps\server\.env      # first time only (cp on macOS/Linux)
+cd apps/server && npm run db:dev                     # terminal 1: PostgreSQL on 5544, leave it open
+# terminal 2, main folder:
+npm run build:core && npm run db:migrate             # Lekha (public) and Jinsi (jinsi schema)
+npm run db:seed:demo -w @pa/server                   # Lekha demo logins, incl. jinsi/Jinsi12345
+npm run db:seed --prefix apps/jinsi                  # optional: a demo office with items and one full cycle
+npm run dev                                          # http://localhost:3000 and http://localhost:3000/jinsi/
 ```
 
-Demo sign-ins (password `Jinsi@12345` for all):
+Sign in at `http://localhost:3000` as `admin` / `Admin12345` (main admin: Lekha, plus Jinsi via the "जिन्सी खाता" button) or `jinsi` / `Jinsi12345` (Jinsi Khata only). Without the demo seed, the Jinsi office is created from Lekha's organisation on the first visit.
 
-| Email | Role |
-|---|---|
-| `staff@jinsi.local` | माग गर्ने कर्मचारी |
-| `store@jinsi.local` | स्टोरकिपर |
-| `recommend@jinsi.local` | सिफारिस गर्ने |
-| `finance@jinsi.local` | आर्थिक प्रशासन |
-| `approve@jinsi.local` | स्वीकृत गर्ने |
-| `admin@jinsi.local` | एडमिन |
-| `audit@jinsi.local` | लेखापरीक्षक (read-only) |
+## Deploy
 
-## Deploy on Vercel
-
-1. **Create the database.** Make a PostgreSQL project on [Neon](https://neon.tech) or [Supabase](https://supabase.com) and copy its connection strings. You need the pooled one for the app and the direct one for migrations.
-2. **Push the code to GitHub.**
-   ```bash
-   git init && git add . && git commit -m "Jinsi Khata"
-   git remote add origin https://github.com/<you>/<repo>.git
-   git push -u origin main
-   ```
-3. **Import it in Vercel:** Add New → Project → choose the repository. Keep the detected settings.
-4. **Add environment variables** before the first deploy:
-
-   | Name | Value |
-   |---|---|
-   | `DATABASE_URL` | pooled connection string. On Supabase's port 6543 pooler, add `?pgbouncer=true` |
-   | `DIRECT_URL` | direct connection string, used only for migrations |
-   | `NEXTAUTH_SECRET` | output of `openssl rand -base64 32` |
-   | `NEXTAUTH_URL` | your site address, e.g. `https://jinsi.vercel.app` |
-
-5. **Deploy.** The build runs `prisma migrate deploy`, so the tables are created for you. For Preview deployments, set a different `DATABASE_URL`, otherwise they migrate the live database.
-6. **Create your office and first admin.** Run this once from your computer:
-   ```bash
-   DATABASE_URL="<direct string>" OFFICE_NAME="…" OFFICE_CODE="…" \
-   ADMIN_NAME="…" ADMIN_EMAIL="…" ADMIN_PASSWORD="…" npm run setup
-   ```
-   Do not run `db:seed` on a live database: its passwords are public.
-7. **Sign in as the admin.** Fill in सेटिङ, add users, then add items in सामान सूची. Enter existing stock as a दाखिला with source **शुरु मौज्दात (अ.ल्या.)**.
+The Lekha deployments (office LAN, Render) start Jinsi with it: see the main README. For Vercel, make a second project with Root Directory `apps/jinsi`, and set the same `DATABASE_URL` and `DIRECT_URL` as Lekha, plus `MAIN_SITE_HOSTS`. Then add the `/jinsi` rewrite to the main `vercel.json` (details in the main README). The build runs `prisma migrate deploy` in the `jinsi` schema. Do not run `db:seed` on a live database: it makes demo data.
 
 Turn on automatic backups in Neon or Supabase before entering real records.
 
@@ -83,7 +58,7 @@ PostgreSQL itself also refuses negative balances, edits to posted ledger figures
 | सिफारिस गर्ने | Recommend or send back |
 | आर्थिक प्रशासन | Confirm budget on खरिद आदेश, prepare भुक्तानी सिफारिस |
 | स्वीकृत गर्ने | Approve, send back, cancel, reverse |
-| एडमिन | Everything: all forms and every approval step, plus settings, users, items, year-end close, audit log |
+| एडमिन | Everything: all forms and every approval step, plus settings, शाखा of users, items, year-end close, audit log (users themselves are added in Lekha) |
 | लेखापरीक्षक | See and export everything |
 
 Nobody except an एडमिन can approve, recommend or reverse a document they prepared. The audit log records each step an admin takes.
@@ -96,14 +71,15 @@ An admin can delete one form, ticked forms, or every form of the open year (स�
 
 ```bash
 npm test            # ledger arithmetic, dates, number formats
-npm run test:db     # full workflow against a separate database (needs db:local)
-npm run test:e2e    # clicks through the app in Chrome (needs db:local and Chrome)
+npm run test:db     # full workflow against a separate database (needs Lekha's db:dev on 5544)
+npm run test:e2e    # clicks through Lekha + Jinsi in Chrome (needs db:dev, npm run build:all and Chrome)
 ```
 
 ## Where things are
 
 ```
-prisma/schema.prisma          data model
+prisma/schema.prisma          data model (jinsi schema)
+src/lib/lekha.ts              shared login with Lekha, user link, first-visit office
 src/lib/ledger/math.ts        balance, FIFO and cost arithmetic (no database)
 src/lib/services/posting.ts   the only code that writes ledger rows, lots and asset units
 src/lib/services/documents.ts numbering, checks, approval, reversal

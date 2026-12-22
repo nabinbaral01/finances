@@ -1,7 +1,7 @@
 import { ReactNode } from 'react';
 import { Link, NavLink, Outlet, useOutletContext, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Home, LogOut, Moon, Settings, ShieldCheck, Sun, Layers } from 'lucide-react';
+import { Boxes, ChevronRight, Home, LogOut, Moon, Settings, ShieldCheck, Sun, Layers } from 'lucide-react';
 import { useSession } from '../lib/session';
 import { useFmt, usePrefs } from '../lib/prefs';
 import type { Fund } from '../lib/types';
@@ -64,6 +64,13 @@ export function TopBar() {
             <Link to="/admin" title={t('nav.admin')} className="grid h-8 w-8 place-items-center rounded-md border border-border hover:bg-muted">
               <Settings className="h-4 w-4" />
             </Link>
+          )}
+          {/* Only the main admin heads both systems. A plain link: Jinsi Khata is another app on this site. */}
+          {can.admin && (
+            <a href="/jinsi/" title={t('nav.jinsi')} className="flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 hover:bg-muted">
+              <Boxes className="h-4 w-4" />
+              <span className="hidden md:inline">{t('nav.jinsi')}</span>
+            </a>
           )}
           <div className="hidden text-right leading-tight sm:block">
             <div className="font-medium">{user?.fullName}</div>

@@ -2,9 +2,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { signOut } from "next-auth/react";
+import { SignOutButton } from "./lekha-session";
+import { LEKHA_HOME } from "@/lib/base";
 import type { Role } from "@prisma/client";
-import { Boxes, ChevronDown, ClipboardCheck, FileClock, History, Home, KeyRound, ListTree, LogOut, Menu, Settings, Sofa, Trash2, Users, X } from "lucide-react";
+import { ArrowLeftRight, Boxes, ChevronDown, ClipboardCheck, FileClock, History, Home, KeyRound, ListTree, Menu, Settings, Sofa, Trash2, Users, X } from "lucide-react";
 import { L } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { DigitToggle, FySelect } from "./prefs";
@@ -17,7 +18,8 @@ const sub = (kind: "khapne" | "kharcha"): [string, string][] => [
 ];
 
 export function Shell({ user, office, fyId, fys, dev, children }: {
-  user: { name: string; role: Role }; office: string; fyId: string; fys: Record<string, string>; dev: boolean; children: React.ReactNode;
+  /** mainAdmin: the Lekha Super Admin, who heads both systems. Nobody else is shown the Lekha system. */
+  user: { name: string; role: Role; mainAdmin: boolean }; office: string; fyId: string; fys: Record<string, string>; dev: boolean; children: React.ReactNode;
 }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
@@ -66,6 +68,7 @@ export function Shell({ user, office, fyId, fys, dev, children }: {
       <header className="no-print sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-white px-4">
         <button type="button" className="lg:hidden" aria-label="मेनु" aria-expanded={open} onClick={() => setOpen(true)}><Menu className="size-5" /></button>
         <p className="min-w-0 flex-1 truncate font-medium">{office}</p>
+        {user.mainAdmin && <a href={LEKHA_HOME} className="flex h-9 items-center gap-1.5 rounded-md border border-line px-2.5 text-sm hover:bg-canvas" title="लेखा प्रणालीमा जानुहोस्"><ArrowLeftRight className="size-4" aria-hidden /><span className="hidden sm:inline">लेखा प्रणाली</span></a>}
         <div className="hidden sm:block"><DigitToggle dev={dev} /></div>
         <FySelect value={fyId} options={fys} />
         <details className="relative">
@@ -73,7 +76,7 @@ export function Shell({ user, office, fyId, fys, dev, children }: {
           <div className="absolute right-0 mt-1 w-56 rounded-md border border-line bg-white p-1.5 shadow-lg">
             <p className="border-b border-line px-2.5 py-2 text-sm">{user.name}<span className="block text-muted">{L.roles[user.role]}</span></p>
             <Link href="/account" className="mt-1 flex items-center gap-2 rounded px-2.5 py-2 hover:bg-canvas"><KeyRound className="size-4" />{L.password}</Link>
-            <button type="button" onClick={() => signOut({ callbackUrl: "/login" })} className="flex w-full items-center gap-2 rounded px-2.5 py-2 hover:bg-canvas"><LogOut className="size-4" />{L.logout}</button>
+            <SignOutButton className="flex w-full items-center gap-2 rounded px-2.5 py-2 hover:bg-canvas" />
           </div>
         </details>
       </header>

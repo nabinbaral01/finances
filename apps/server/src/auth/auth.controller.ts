@@ -4,7 +4,7 @@ import { z } from 'zod';
 import * as bcrypt from 'bcryptjs';
 import { AuthService, assertStrongPassword, hashPassword } from './auth.service';
 import { SESSION_COOKIE, tokenFrom } from './auth.guard';
-import { Actor, AllowAuditorWrite, CurrentActor, Public } from '../common/actor';
+import { Actor, AllowAuditorWrite, AllowJinsiUser, CurrentActor, Public } from '../common/actor';
 import { parse } from '../common/zod';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -24,6 +24,7 @@ export class AuthController {
   }
 
   @AllowAuditorWrite()
+  @AllowJinsiUser()
   @Post('logout')
   async logout(@Req() req: Request, @CurrentActor() actor: Actor, @Res({ passthrough: true }) res: Response) {
     const t = tokenFrom(req);
@@ -32,6 +33,7 @@ export class AuthController {
     return { ok: true };
   }
 
+  @AllowJinsiUser()
   @Get('me')
   async me(@CurrentActor() actor: Actor) {
     const u = await this.prisma.user.findUniqueOrThrow({ where: { id: actor.userId } });
@@ -39,6 +41,7 @@ export class AuthController {
   }
 
   @AllowAuditorWrite()
+  @AllowJinsiUser()
   @Patch('me/language')
   async language(@Body() body: unknown, @CurrentActor() actor: Actor) {
     const { language } = parse(z.object({ language: z.enum(['ne', 'en']) }), body);
@@ -47,6 +50,7 @@ export class AuthController {
   }
 
   @AllowAuditorWrite()
+  @AllowJinsiUser()
   @Patch('me/password')
   async password(@Body() body: unknown, @CurrentActor() actor: Actor) {
     const { current, next } = parse(z.object({ current: z.string(), next: z.string().max(200) }), body);

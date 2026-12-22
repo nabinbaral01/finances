@@ -5,13 +5,21 @@ import { fiscalYearFromStart, isValidPan, todayBs } from '@pa/core';
 import { PrismaService, type Tx } from '../prisma.service';
 import { allocations } from '../vouchers/ledger';
 import { AuditService } from '../audit/audit.service';
-import { Actor, AllowAuditorWrite, CurrentActor, Roles } from '../common/actor';
+import { Actor, AllowAuditorWrite, CurrentActor, JINSI_ROLES, Roles } from '../common/actor';
 import { parse, zAmount, zBsDate } from '../common/zod';
 import { AppError, Conflict, NotFound } from '../common/errors';
 import { adDate, findFiscalYear } from './fiscal';
 import { assertStrongPassword, hashPassword } from '../auth/auth.service';
 
 const str = (max = 300) => z.string().trim().max(max);
+const zRole = z.enum(['SUPER_ADMIN', 'ACCOUNTANT', 'AUDITOR', 'JINSI']);
+const zJinsiRole = z.enum(JINSI_ROLES);
+/** The Jinsi role stored for a user: required for JINSI (जिन्सी खाता मात्र), never set for the others. */
+function jinsiRoleFor(role: z.infer<typeof zRole>, jinsiRole: string | null): string | null {
+  if (role !== 'JINSI') return null;
+  if (!jinsiRole) throw new AppError('JINSI_ROLE_REQUIRED');
+  return jinsiRole;
+}
 
 @Controller()
 export class MasterController {
@@ -524,7 +532,7 @@ export class MasterController {
   users(@CurrentActor() a: Actor) {
     return this.prisma.user.findMany({
       where: { orgId: a.orgId },
-      select: { id: true, username: true, fullName: true, post: true, role: true, active: true, language: true, lockedUntil: true, createdAt: true },
+      select: { id: true, username: true, fullName: true, post: true, role: true, jinsiRole: true, active: true, language: true, lockedUntil: true, createdAt: true },
       orderBy: { username: 'asc' },
     });
   }
@@ -532,12 +540,13 @@ export class MasterController {
   @Roles('SUPER_ADMIN')
   @Post('users')
   async createUser(@CurrentActor() a: Actor, @Body() body: unknown) {
-    const p = parse(z.object({ username: z.string().trim().toLowerCase().regex(/^[a-z0-9_.]{3,40}$/), password: z.string().max(200), fullName: str().min(1), post: str(), role: z.enum(['SUPER_ADMIN', 'ACCOUNTANT', 'AUDITOR']) }), body);
+    const p = parse(z.object({ username: z.string().trim().toLowerCase().regex(/^[a-z0-9_.]{3,40}$/), password: z.string().max(200), fullName: str().min(1), post: str(), role: zRole, jinsiRole: zJinsiRole.nullish() }), body);
     assertStrongPassword(p.password);
+    const jinsiRole = jinsiRoleFor(p.role, p.jinsiRole ?? null);
     const passwordHash = await hashPassword(p.password);
     return this.prisma.$transaction(async (tx) => {
       if (await tx.user.findUnique({ where: { username: p.username } })) throw Conflict('USERNAME_EXISTS');
-      const u = await tx.user.create({ data: { orgId: a.orgId, username: p.username, passwordHash, fullName: p.fullName, post: p.post, role: p.role } });
+      const u = await tx.user.create({ data: { orgId: a.orgId, username: p.username, passwordHash, fullName: p.fullName, post: p.post, role: p.role, jinsiRole } });
       const { passwordHash: _h, ...safe } = u;
       await this.audit.record(tx, a, 'CREATE', 'User', u.id, undefined, safe);
       return safe;
@@ -547,18 +556,22 @@ export class MasterController {
   @Roles('SUPER_ADMIN')
   @Patch('users/:id')
   async updateUser(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
-    const p = parse(z.object({ fullName: str().min(1), post: str(), role: z.enum(['SUPER_ADMIN', 'ACCOUNTANT', 'AUDITOR']), active: z.boolean(), password: z.string().max(200), unlock: z.boolean() }).partial(), body);
+    const p = parse(z.object({ fullName: str().min(1), post: str(), role: zRole, jinsiRole: zJinsiRole.nullable(), active: z.boolean(), password: z.string().max(200), unlock: z.boolean() }).partial(), body);
     if (p.password) assertStrongPassword(p.password);
     const passwordHash = p.password ? await hashPassword(p.password) : undefined;
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.user.findFirst({ where: { id, orgId: a.orgId } });
       if (!before) throw NotFound();
       if (id === a.userId && (p.active === false || (p.role && p.role !== 'SUPER_ADMIN'))) throw Conflict('CANNOT_DEMOTE_SELF');
+      // Role and Jinsi role always change together: JINSI users keep (or get) one, everybody else has none.
+      const role = p.role ?? before.role;
+      const jinsiRole = p.role !== undefined || p.jinsiRole !== undefined ? jinsiRoleFor(role, p.jinsiRole !== undefined ? p.jinsiRole : before.jinsiRole) : undefined;
       const after = await tx.user.update({
         where: { id },
-        data: { fullName: p.fullName, post: p.post, role: p.role, active: p.active, ...(passwordHash ? { passwordHash } : {}), ...(p.unlock ? { lockedUntil: null, failedAttempts: 0 } : {}) },
+        data: { fullName: p.fullName, post: p.post, role: p.role, jinsiRole, active: p.active, ...(passwordHash ? { passwordHash } : {}), ...(p.unlock ? { lockedUntil: null, failedAttempts: 0 } : {}) },
       });
-      if (p.active === false || passwordHash) await tx.session.updateMany({ where: { userId: id }, data: { revoked: true } });
+      // A new role signs the user out, so they come back to the right system (Lekha or Jinsi).
+      if (p.active === false || passwordHash || role !== before.role) await tx.session.updateMany({ where: { userId: id }, data: { revoked: true } });
       const strip = ({ passwordHash: _h, ...r }: typeof before) => r;
       await this.audit.record(tx, a, passwordHash ? 'RESET_PASSWORD' : 'UPDATE', 'User', id, strip(before), strip(after));
       return strip(after);

@@ -83,7 +83,7 @@ export class AuthService {
     return { userId: u.id, orgId: u.orgId, username: u.username, fullName: u.fullName, post: u.post, role: u.role, ip, userAgent };
   }
 
-  publicUser(u: { id: string; username: string; fullName: string; post: string; role: string; language: string; orgId: string }) {
-    return { id: u.id, username: u.username, fullName: u.fullName, post: u.post, role: u.role, language: u.language, orgId: u.orgId };
+  publicUser(u: { id: string; username: string; fullName: string; post: string; role: string; jinsiRole: string | null; language: string; orgId: string }) {
+    return { id: u.id, username: u.username, fullName: u.fullName, post: u.post, role: u.role, jinsiRole: u.jinsiRole, language: u.language, orgId: u.orgId };
   }
 }

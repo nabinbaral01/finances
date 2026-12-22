@@ -22,3 +22,11 @@ export const Public = () => SetMetadata(PUBLIC_KEY, true);
 /** Allow a non-GET endpoint for auditors (e.g. logout, language, print log). */
 export const AUDITOR_WRITE_KEY = 'auditorWrite';
 export const AllowAuditorWrite = () => SetMetadata(AUDITOR_WRITE_KEY, true);
+/**
+ * JINSI users (जिन्सी खाता मात्र) work only in Jinsi Khata: every Lekha endpoint refuses them,
+ * except the ones marked with this (their own login: me, logout, language, password).
+ */
+export const JINSI_ALLOWED_KEY = 'jinsiAllowed';
+export const AllowJinsiUser = () => SetMetadata(JINSI_ALLOWED_KEY, true);
+/** Roles a JINSI user may have inside Jinsi Khata (apps/jinsi). */
+export const JINSI_ROLES = ['ADMIN', 'STOREKEEPER', 'REQUESTER', 'RECOMMENDER', 'APPROVER', 'FINANCE', 'AUDITOR'] as const;

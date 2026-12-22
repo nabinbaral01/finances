@@ -8,7 +8,9 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+  // The Lekha database with ?schema=jinsi: Jinsi's tables live in the "jinsi" schema, Lekha's in public.
+  // Set by scripts/prisma.mjs and src/lib/db.ts from DATABASE_URL (see scripts/db-url.mjs).
+  url      = env("JINSI_DATABASE_URL")
 }
 
 enum OfficeLevel {
@@ -149,6 +151,8 @@ model User {
   email                            String                  @unique
   passwordHash                     String
   role                             Role
+  /// the Lekha login (public."User".id) this row belongs to; sign-in, name and role come from Lekha
+  lekhaUserId                      String?                 @unique
   post                             String?
   department                       String?
   active                           Boolean                 @default(true)

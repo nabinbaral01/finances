@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useSession } from './lib/session';
+import type { User } from './lib/types';
 import { AppShell, FundLayout } from './components/Layout';
 import { Spinner } from './components/ui';
 import { Home, Login, SourcePage } from './pages/Home';
@@ -15,10 +17,27 @@ import { ContingencyLedger } from './pages/ContingencyLedger';
 import { AdvancesPage } from './pages/Advances';
 import { ConsolidatedGeneralLedger, ConsolidatedTabs, ConsolidatedTrialBalance, GeneralLedger, TrialBalance } from './pages/Ledger';
 
+/**
+ * After sign-in: JINSI users (जिन्सी खाता मात्र) always go to Jinsi Khata and never see Lekha.
+ * The main admin goes back to Jinsi when Jinsi sent them here to sign in (?next=/jinsi/…).
+ */
+function jinsiTarget(user: User): string | null {
+  if (user.role === 'JINSI') return '/jinsi/';
+  const next = new URLSearchParams(window.location.search).get('next');
+  return user.role === 'SUPER_ADMIN' && next && /^\/jinsi(\/[^/\\]*)*$/.test(next.split(/[?#]/)[0]) ? next : null;
+}
+
+function ToJinsi({ to }: { to: string }) {
+  useEffect(() => window.location.replace(to), [to]);
+  return <Spinner />;
+}
+
 export default function App() {
   const { user, loading, can } = useSession();
   if (loading) return <Spinner />;
   if (!user) return <Login />;
+  const jinsi = jinsiTarget(user);
+  if (jinsi) return <ToJinsi to={jinsi} />;
   return (
     <Routes>
       <Route element={<AppShell />}>

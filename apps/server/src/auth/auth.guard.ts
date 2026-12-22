@@ -4,7 +4,7 @@ import type { Request } from 'express';
 import type { Role } from '@prisma/client';
 import { AuthService } from './auth.service';
 import { AppError } from '../common/errors';
-import { AUDITOR_WRITE_KEY, PUBLIC_KEY, ROLES_KEY } from '../common/actor';
+import { AUDITOR_WRITE_KEY, JINSI_ALLOWED_KEY, PUBLIC_KEY, ROLES_KEY } from '../common/actor';
 
 export const SESSION_COOKIE = 'pa_session';
 
@@ -32,6 +32,10 @@ export class AuthGuard implements CanActivate {
     if (!actor) throw new AppError('SESSION_EXPIRED', {}, HttpStatus.UNAUTHORIZED);
     req.actor = actor;
 
+    // Jinsi-only users never see Lekha's books: refused before any role or method rule.
+    if (actor.role === 'JINSI' && !this.reflector.getAllAndOverride<boolean>(JINSI_ALLOWED_KEY, targets)) {
+      throw new AppError('JINSI_ONLY', {}, HttpStatus.FORBIDDEN);
+    }
     if (actor.role === 'AUDITOR' && req.method !== 'GET' && !this.reflector.getAllAndOverride<boolean>(AUDITOR_WRITE_KEY, targets)) {
       throw new AppError('AUDITOR_READ_ONLY', {}, HttpStatus.FORBIDDEN);
     }

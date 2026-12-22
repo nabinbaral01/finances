@@ -1,10 +1,9 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
-import bcrypt from "bcryptjs";
 import { Prisma, type AssetCondition, type DocType, type ItemType } from "@prisma/client";
 import { z } from "zod";
-import { db, officeTx } from "@/lib/db";
+import { officeTx } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { getUser } from "@/lib/context";
 import { DOCS, DEFAULT_FORM_NUMBERS } from "@/lib/docs/config";
@@ -123,34 +122,23 @@ export async function closeYear() {
   return run(async (u) => { await admin.closeFiscalYear(u); (await cookies()).delete("fy"); });
 }
 
-const password = z.string().min(10, "पासवर्ड कम्तीमा १० अक्षरको हुनुपर्छ।").max(72, "पासवर्ड धेरै लामो भयो।");
-const userSchema = z.object({
-  name: z.string().trim().min(1, "नाम भर्नुहोस्।").max(100), email: z.string().trim().toLowerCase().pipe(z.email("इमेल मिलेन।")),
-  role: z.enum(["ADMIN", "STOREKEEPER", "REQUESTER", "RECOMMENDER", "APPROVER", "FINANCE", "AUDITOR"]), post: opt(), department: opt(), active: z.boolean(), password: z.string(),
-});
-export async function saveUser(id: string | null, input: unknown) {
+/*
+ * Users are kept in one place: the Lekha system's एडमिन → प्रयोगकर्ता (main admin only). Name, role,
+ * post, password and active come from there (lib/lekha.ts); here a Jinsi admin sets only the शाखा.
+ * Password changes go to Lekha's API from the browser (components/lekha-session.tsx).
+ */
+const userSchema = z.object({ department: opt() });
+export async function saveUser(id: string, input: unknown) {
   return run(async (u) => {
     onlyAdmin(u);
-    const { password: pw, ...d } = userSchema.parse(input);
-    need(id || pw, "पासवर्ड भर्नुहोस्।");
-    need(id !== u.id || (d.active && d.role === "ADMIN"), "आफ्नै एडमिन अधिकार हटाउन मिल्दैन।");
-    const data = { ...d, ...(pw ? { passwordHash: await bcrypt.hash(password.parse(pw), 10), failedLogins: 0, lockedUntil: null } : {}) };
+    const d = userSchema.parse(input);
     return officeTx(u.officeId, async (tx) => {
-      const old = id ? await tx.user.findFirst({ where: { id, officeId: u.officeId } }) : null;
-      need(!id || old, "प्रयोगकर्ता भेटिएन।");
-      const n = old ? await tx.user.update({ where: { id: old.id }, data }) : await tx.user.create({ data: { ...data, passwordHash: data.passwordHash!, officeId: u.officeId } });
-      const show = (x: typeof n | null) => x ? { name: x.name, email: x.email, role: x.role, post: x.post, department: x.department, active: x.active } : undefined;
-      await docs.audit(tx, u, old ? "UPDATE" : "CREATE", "USER", n.id, n.email, show(old), { ...show(n), passwordChanged: !!pw });
+      const old = await tx.user.findFirst({ where: { id: String(id), officeId: u.officeId } });
+      if (!old) throw new AppError("प्रयोगकर्ता भेटिएन।");
+      const n = await tx.user.update({ where: { id: old.id }, data: d });
+      await docs.audit(tx, u, "UPDATE", "USER", n.id, n.email, { department: old.department }, { department: n.department });
       return n.id;
     });
-  });
-}
-export async function changePassword(current: string, next: string) {
-  return run(async (u) => {
-    const me = await db.user.findUniqueOrThrow({ where: { id: u.id } });
-    need(await bcrypt.compare(String(current), me.passwordHash), "हालको पासवर्ड मिलेन।");
-    await db.user.update({ where: { id: u.id }, data: { passwordHash: await bcrypt.hash(password.parse(next), 10) } });
-    await docs.audit(db, u, "PASSWORD", "USER", u.id, me.email);
   });
 }
 

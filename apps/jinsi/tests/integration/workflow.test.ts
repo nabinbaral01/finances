@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DocType, IssueMethod, ItemType, Role } from "@prisma/client";
 
 // Never the development or production database.
-process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5599/jinsi_test";
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5544/jinsi_test";
 const { db } = await import("@/lib/db");
 const { saveDocument, runAction } = await import("@/lib/services/documents");
 const { verifyItem } = await import("@/lib/services/posting");

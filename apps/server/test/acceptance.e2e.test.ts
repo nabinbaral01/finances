@@ -360,6 +360,52 @@ describe('Roles & audit trail (section 3)', () => {
     expect((await as('admin').post(`/vouchers/${id}/cancel`, { reason: 'x' })).body.code).toBe('VOUCHER_NOT_CANCELLABLE');
   });
 
+  test('a जिन्सी खाता मात्र (JINSI) user can sign in but sees nothing of Lekha', async () => {
+    // A Jinsi role is required for JINSI, and refused for everybody else.
+    const noRole = await as('admin').post('/users', { username: 'jinsi.x', password: 'Jinsi12345', fullName: 'जिन्सी', post: '', role: 'JINSI' });
+    expect(noRole.status).toBe(400);
+    expect(noRole.body.code).toBe('JINSI_ROLE_REQUIRED');
+    expect((await as('admin').post('/users', { username: 'jinsi.x', password: 'Jinsi12345', fullName: 'जिन्सी', post: '', role: 'JINSI', jinsiRole: 'BOSS' })).status).toBe(400);
+    const acc = await as('admin').post('/users', { username: 'acc.x', password: 'Accnt12345', fullName: 'लेखा', post: '', role: 'ACCOUNTANT', jinsiRole: 'ADMIN' });
+    expect(acc.status).toBe(201);
+    expect(acc.body.jinsiRole).toBeNull();
+    const j = await as('admin').post('/users', { username: 'jinsi.x', password: 'Jinsi12345', fullName: 'जिन्सी', post: 'स्टोरकिपर', role: 'JINSI', jinsiRole: 'STOREKEEPER' });
+    expect(j.status).toBe(201);
+    expect(j.body).toMatchObject({ role: 'JINSI', jinsiRole: 'STOREKEEPER' });
+
+    tok.jinsi = await login('jinsi.x', 'Jinsi12345');
+    expect((await as('jinsi').get('/auth/me')).body).toMatchObject({ role: 'JINSI', jinsiRole: 'STOREKEEPER' });
+    // Every Lekha read and write is refused, before any other rule.
+    const refused = await Promise.all([
+      as('jinsi').get('/meta'),
+      as('jinsi').get('/accounts'),
+      as('jinsi').get(`/funds/${fund}/vouchers?fy=${fy}`),
+      as('jinsi').get(`/reports/cash-book/${fund}?fy=${fy}`),
+      as('jinsi').get('/payees'),
+      as('jinsi').get('/users'),
+      as('jinsi').get('/audit'),
+      as('jinsi').post(`/funds/${fund}/vouchers`, {}),
+      as('jinsi').post('/payees', { name: 'x' }),
+    ]);
+    for (const r of refused) {
+      expect(r.status).toBe(403);
+      expect(r.body.code).toBe('JINSI_ONLY');
+    }
+    // Their own login still works: language, password, sign-out.
+    await as('jinsi').patch('/auth/me/language', { language: 'en' }).expect(200);
+    await as('jinsi').patch('/auth/me/password', { current: 'Jinsi12345', next: 'Jinsi67890' }).expect(200);
+
+    // Only the main admin changes roles; a new role signs the user out, and the Jinsi role goes with JINSI.
+    expect((await as('lekha').patch(`/users/${j.body.id}`, { jinsiRole: 'ADMIN' })).status).toBe(403);
+    expect((await as('admin').patch(`/users/${j.body.id}`, { jinsiRole: 'APPROVER' })).body.jinsiRole).toBe('APPROVER');
+    const moved = await as('admin').patch(`/users/${j.body.id}`, { role: 'ACCOUNTANT' });
+    expect(moved.body).toMatchObject({ role: 'ACCOUNTANT', jinsiRole: null });
+    expect((await as('jinsi').get('/auth/me')).status).toBe(401);
+    expect((await as('admin').patch(`/users/${j.body.id}`, { role: 'JINSI' })).body.code).toBe('JINSI_ROLE_REQUIRED');
+    // The database holds the same rule.
+    await expect(prisma.user.update({ where: { id: j.body.id }, data: { jinsiRole: 'ADMIN' } })).rejects.toThrow(/User_jinsiRole_check/);
+  });
+
   test('5 wrong passwords lock the account', async () => {
     await as('admin').post('/users', { username: 'temp', password: 'Temp12345', fullName: 'Temp', post: '', role: 'ACCOUNTANT' }).expect(201);
     for (let i = 0; i < 5; i++) await http().post('/api/auth/login').send({ username: 'temp', password: 'wrong' }).expect(401);

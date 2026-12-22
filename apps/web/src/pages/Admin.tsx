@@ -8,7 +8,7 @@ import { BS_MONTHS_EN, BS_MONTHS_NE, fiscalMonths, toLatinDigits } from '@pa/cor
 import { api, ApiError, del, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
 import { useFmt } from '../lib/prefs';
-import type { Account, BudgetHead, Org, Payee, Role, TaxRule } from '../lib/types';
+import { JINSI_ROLES, type Account, type BudgetHead, type JinsiRole, type Org, type Payee, type Role, type TaxRule } from '../lib/types';
 import { Breadcrumb } from '../components/Layout';
 import { BsDateInput } from '../components/BsDateInput';
 import { BankFields } from '../components/BankFields';
@@ -696,12 +696,17 @@ function PeriodsTab() {
   );
 }
 
-interface UserRow { id: string; username: string; fullName: string; post: string; role: Role; active: boolean; lockedUntil: string | null }
+interface UserRow { id: string; username: string; fullName: string; post: string; role: Role; jinsiRole: JinsiRole | null; active: boolean; lockedUntil: string | null }
 
+/**
+ * One user list for both systems. SUPER_ADMIN (the main admin) works in Lekha and Jinsi Khata;
+ * ACCOUNTANT and AUDITOR in Lekha only; JINSI in Jinsi Khata only, with the Jinsi role chosen here.
+ */
 function UsersTab() {
   const { t } = useTranslation();
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<UserRow[]>('/users') });
-  const [f, setF] = useState({ username: '', password: '', fullName: '', post: '', role: 'ACCOUNTANT' });
+  const [f, setF] = useState<{ username: string; password: string; fullName: string; post: string; role: Role; jinsiRole: JinsiRole }>({ username: '', password: '', fullName: '', post: '', role: 'ACCOUNTANT', jinsiRole: 'STOREKEEPER' });
+  const create = () => post('/users', { ...f, jinsiRole: f.role === 'JINSI' ? f.jinsiRole : null });
   const [reset, setReset] = useState<UserRow | null>(null);
   const [pw, setPw] = useState('');
   const s = useSave();
@@ -710,7 +715,7 @@ function UsersTab() {
     <div className="space-y-4">
       <Card className="p-4">
         <div className="mb-3 font-semibold">{t('admin.newUser')}</div>
-        <form onSubmit={async (e) => (e.preventDefault(), (await s.run(() => post('/users', f))) && setF({ ...f, username: '', password: '', fullName: '', post: '' }))} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <form onSubmit={async (e) => (e.preventDefault(), (await s.run(create)) && setF({ ...f, username: '', password: '', fullName: '', post: '' }))} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <Field label={t('login.username')}>
             <Input value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} />
           </Field>
@@ -724,14 +729,26 @@ function UsersTab() {
             <Input value={f.post} onChange={(e) => setF({ ...f, post: e.target.value })} />
           </Field>
           <Field label={t('admin.role')}>
-            <Select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
-              {['SUPER_ADMIN', 'ACCOUNTANT', 'AUDITOR'].map((k) => (
+            <Select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>
+              {(['SUPER_ADMIN', 'ACCOUNTANT', 'AUDITOR', 'JINSI'] as const).map((k) => (
                 <option key={k} value={k}>
                   {t(`role.${k}`)}
                 </option>
               ))}
             </Select>
           </Field>
+          {f.role === 'JINSI' && (
+            <Field label={t('admin.jinsiRole')}>
+              <Select value={f.jinsiRole} onChange={(e) => setF({ ...f, jinsiRole: e.target.value as JinsiRole })}>
+                {JINSI_ROLES.map((k) => (
+                  <option key={k} value={k}>
+                    {t(`jinsiRole.${k}`)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+          {f.role === 'JINSI' && <p className="self-end pb-2 text-sm text-subtle sm:col-span-2 lg:col-span-4">{t('admin.jinsiHint')}</p>}
           <div className="sm:col-span-2 lg:col-span-5">
             <ErrorBox error={s.err} />
           </div>
@@ -753,6 +770,20 @@ function UsersTab() {
                 </td>
                 <td className="px-3 py-2">
                   <Badge tone={u.role === 'SUPER_ADMIN' ? 'primary' : 'neutral'}>{t(`role.${u.role}`)}</Badge>
+                  {u.role === 'JINSI' && (
+                    <Select
+                      aria-label={`${t('admin.jinsiRole')} — ${u.username}`}
+                      className="mt-1 h-8 w-auto py-0 text-sm"
+                      value={u.jinsiRole ?? ''}
+                      onChange={(e) => r.run(() => patch(`/users/${u.id}`, { jinsiRole: e.target.value }))}
+                    >
+                      {JINSI_ROLES.map((k) => (
+                        <option key={k} value={k}>
+                          {t(`jinsiRole.${k}`)}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
                 </td>
                 <td className="px-3 py-2">{!u.active ? <Badge tone="danger">✕</Badge> : u.lockedUntil && new Date(u.lockedUntil) > new Date() ? <Badge tone="warn">{t('admin.locked')}</Badge> : null}</td>
                 <td className="space-x-1 px-3 py-2 text-right">

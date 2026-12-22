@@ -1,33 +1,63 @@
 /**
- * Clicks through the real app in Chrome against the seeded demo data.
+ * Clicks through the real app in Chrome against the seeded demo data: the whole site (Lekha at /,
+ * Jinsi Khata at /jinsi), signing in on the one (Lekha) login page.
  *   npm run test:e2e      (builds, seeds a throwaway database, then runs this file)
  * It creates documents, so use it on demo data only.
  */
 import puppeteer from "puppeteer-core";
 import { existsSync, mkdirSync } from "node:fs";
 
-const BASE = process.env.BASE ?? "http://localhost:3100", OUT = process.env.OUT ?? "./shots", PW = process.env.SEED_PASSWORD ?? "Jinsi@12345";
+const SITE = process.env.SITE ?? "http://localhost:3100", BASE = `${SITE}/jinsi`, OUT = process.env.OUT ?? "./shots", PW = process.env.SEED_PASSWORD ?? "Jinsi@12345";
 const exe = [process.env.CHROME, "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/google-chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find((p) => p && existsSync(p));
 mkdirSync(OUT, { recursive: true });
 const browser = await puppeteer.launch({ executablePath: exe, headless: true });
 const problems = [];
 const ok = (c, m) => { console.log(`${c ? "ok  " : "FAIL"} ${m}`); if (!c) problems.push(m); };
 
-async function as(who) {
+async function as(who, lekhaOnly = false) {
   const ctx = await browser.createBrowserContext(), page = await ctx.newPage();
   await page.setViewport({ width: 1440, height: 900 });
+  // Requests in flight, so a stalled wait says what it is waiting for.
+  // Headless Chrome now and then reports a preloaded static file (font, icon) as "pending" forever
+  // although the server answered it (checked under load through the /jinsi proxy). Such a request
+  // alone is let through with a note; any page or data request still open fails the test.
+  const open = new Set();
+  page.on("request", (r) => open.add(r)); page.on("requestfinished", (r) => open.delete(r)); page.on("requestfailed", (r) => open.delete(r));
+  const idle = page.waitForNetworkIdle.bind(page), staticFile = (u) => /\/_next\/static\/|\/icon\.svg(\?|$)/.test(u);
+  page.waitForNetworkIdle = (o) => idle({ timeout: 15000, ...o }).catch((e) => {
+    const urls = [...open].map((r) => r.url());
+    if (urls.length && urls.every(staticFile)) return console.log(`note ${who}: Chrome reports static file(s) still loading: ${urls.join(", ")}`);
+    throw new Error(`${who}: ${e.message}; still open: ${urls.join(", ")}`);
+  });
   page.on("pageerror", (e) => problems.push(`${who} pageerror ${page.url()}: ${e.message}`));
-  page.on("console", (m) => m.type() === "error" && !m.text().includes("403") && problems.push(`${who} console ${page.url()}: ${m.text()}`));
+  page.on("console", (m) => m.type() === "error" && !/\b40[13]\b/.test(m.text()) && problems.push(`${who} console ${page.url()}: ${m.text()}`));
   page.on("response", (r) => r.status() >= 500 && problems.push(`${r.status()} ${r.url()}`));
-  await page.goto(`${BASE}/login`, { waitUntil: "networkidle0" });
-  await page.type("[name=email]", `${who}@jinsi.local`);
-  await page.type("[name=password]", PW);
-  await page.waitForSelector("button[type=submit]:enabled");
-  await page.click("button[type=submit]");
-  await page.waitForSelector("aside", { timeout: 20000 });
+  // Jinsi sends a visitor who is not signed in to the one login page (Lekha's), which brings Jinsi users back.
+  // The main admin and the accountant start at Lekha's own address.
+  await page.goto(who === "admin" || lekhaOnly ? `${SITE}/` : `${BASE}/`);
+  await page.waitForSelector("input[autocomplete=username]", { timeout: 20000 });
+  await page.type("input[autocomplete=username]", who);
+  await page.type("input[autocomplete=current-password]", PW);
+  await page.waitForSelector("form button:enabled");
+  await page.click("form button");
+  if (lekhaOnly) {
+    // A Lekha-only user (accountant) stays in Lekha, which shows them no way to Jinsi Khata.
+    await page.waitForFunction(() => document.querySelector("header") && !document.querySelector("input[autocomplete=current-password]"), { timeout: 20000 });
+    await page.waitForNetworkIdle();
+    ok(!(await page.$('a[href="/jinsi/"]')), "a Lekha-only user is shown no link to Jinsi Khata");
+  } else if (who === "admin") {
+    // The main admin lands in Lekha, which offers the way to Jinsi Khata.
+    await page.waitForSelector('a[href="/jinsi/"]', { timeout: 20000 });
+    await page.waitForNetworkIdle(); // let Lekha's home finish loading first
+    await page.goto(`${BASE}/`);
+  }
+  // Everybody else (जिन्सी खाता मात्र) is taken straight to Jinsi Khata.
+  if (!lekhaOnly) await page.waitForSelector("aside", { timeout: 20000 });
+  console.log(`signed in: ${who}`);
   await page.waitForNetworkIdle();
   const p = {
-    page, go: (u) => page.goto(u.startsWith("http") ? u : BASE + u, { waitUntil: "networkidle0" }),
+    // Links on the page carry the /jinsi base path already.
+    page, go: (u) => page.goto(u.startsWith("http") ? u : BASE + u.replace(/^\/jinsi(?=\/|$)/, ""), { waitUntil: "networkidle0" }),
     shot: (n, full = true) => page.screenshot({ path: `${OUT}/${n}.png`, fullPage: full }),
     text: () => page.evaluate(() => document.body.innerText),
     click: (label) => page.evaluate((l) => { const el = [...document.querySelectorAll("main a, main button")].find((x) => x.textContent.includes(l)); if (!el) throw new Error("no link: " + l); el.click(); }, label),
@@ -51,6 +81,20 @@ async function as(who) {
 }
 
 const store = await as("store"), staff = await as("staff"), rec = await as("recommend"), app = await as("approve"), fin = await as("finance"), admin = await as("admin");
+
+// ---- one login, two systems: Jinsi-only users never see Lekha ----
+ok(store.page.url().startsWith(BASE), "a Jinsi-only user is taken straight to Jinsi Khata");
+ok(!(await store.page.$('a[href="/"], a[href="/admin"]')), "a Jinsi-only user is shown no link to the Lekha system");
+ok((await store.page.evaluate(() => Promise.all(["/api/meta", "/api/accounts", "/api/users"].map((u) => fetch(u).then((r) => r.status))))).every((s) => s === 403), "the Lekha API refuses a Jinsi-only user");
+await store.go(`${SITE}/`); await store.page.waitForSelector("aside", { timeout: 20000 });
+ok(store.page.url().startsWith(BASE), "a Jinsi-only user opening Lekha's address is sent back to Jinsi Khata");
+ok(!!(await admin.page.$('a[href="/"]')), "the main admin can switch to the Lekha system");
+{
+  const acc = await as("lekha", true);
+  await acc.go(`${BASE}/`);
+  ok((await acc.text()).includes("अनुमति छैन") && !(await acc.page.$("aside")), "a Lekha-only user (accountant) cannot open Jinsi Khata");
+  await acc.page.close();
+}
 
 // ---- खर्च हुने, end to end through the screens ----
 await staff.go("/kharcha/maag/new");
@@ -103,12 +147,12 @@ const is = await store.save();
 await rec.go(is); await rec.act("सिफारिस गर्नुहोस्");
 await app.go(is); await app.act("स्वीकृत गर्नुहोस्");
 await app.shot("doc-nikasa");
-const led = await app.page.evaluate(async () => { const r = await fetch("/kharcha/khata"); const d = new DOMParser().parseFromString(await r.text(), "text/html"); return [...d.querySelectorAll("main a")].find((a) => a.textContent.includes("कागज"))?.getAttribute("href"); });
+const led = await app.page.evaluate(async () => { const r = await fetch("/jinsi/kharcha/khata"); const d = new DOMParser().parseFromString(await r.text(), "text/html"); return [...d.querySelectorAll("main a")].find((a) => a.textContent.includes("कागज"))?.getAttribute("href"); });
 await app.go(led); await app.shot("ledger-407");
 // 10 opening + 50 (542.40+…) + 50 − 15 − 50 = 45
 ok((await app.text()).includes("४५"), "ledger balance after the cycle is 45 reams");
 const href = await app.page.evaluate(() => [...document.querySelectorAll(".ledger a")].at(-1)?.getAttribute("href"));
-ok(href === is, "last ledger row links to the issue form");
+ok(href === `/jinsi${is}`, "last ledger row links to the issue form"); // links carry the /jinsi base path
 
 // ---- reversal ----
 await app.go(is); await app.act("उल्टो प्रविष्टि", async () => { await app.page.type("dialog[open] textarea", "परीक्षण"); });
@@ -118,12 +162,12 @@ ok((await app.text()).includes("९५"), "reversal brings the balance back to 9
 // ---- every page, plus access control ----
 const pages = { home: "/", khapne: "/khapne", kharcha: "/kharcha", list: "/kharcha/dakhila", items: "/items", assets: "/assets", reports: "/reports", summary: "/reports/stock-summary", register: "/reports/asset-register", issues: "/reports/issues", low: "/reports/low-stock", pending: "/reports/pending", inspection: "/inspection", khata8: "/khapne/khata", account: "/account" };
 for (const [n, u] of Object.entries(pages)) { const r = await store.go(u); ok(r.status() === 200, `page ${u}`); await store.shot(`page-${n}`); }
-for (const u of ["/settings", "/users", "/audit", "/items/new", "/users/new"]) { const r = await admin.go(u); ok(r.status() === 200 && admin.page.url().endsWith(u), `admin ${u}`); await admin.shot(`admin${u.replaceAll("/", "-")}`); }
+for (const u of ["/settings", "/users", "/audit", "/items/new"]) { const r = await admin.go(u); ok(r.status() === 200 && admin.page.url().endsWith(u), `admin ${u}`); await admin.shot(`admin${u.replaceAll("/", "-")}`); }
 for (const u of ["/settings", "/users", "/audit"]) { await store.go(u); ok(!store.page.url().endsWith(u), `storekeeper is kept out of ${u}`); }
 await staff.go("/kharcha/dakhila"); ok(!staff.page.url().includes("dakhila"), "requester is kept out of receipts");
 await staff.go("/reports"); ok(!staff.page.url().endsWith("reports"), "requester is kept out of reports");
-ok((await staff.page.evaluate(() => fetch("/api/export/stock-summary").then((r) => r.status))) === 403, "requester cannot export");
-const x = await store.page.evaluate((l) => Promise.all([`/api/export/stock-summary`, `/api/export/asset-register`, `/api/export/ledger?item=${l.split("/").pop()}`].map((u) => fetch(u).then(async (r) => [r.status, (await r.arrayBuffer()).byteLength]))), led);
+ok((await staff.page.evaluate(() => fetch("/jinsi/api/export/stock-summary").then((r) => r.status))) === 403, "requester cannot export");
+const x = await store.page.evaluate((l) => Promise.all([`/jinsi/api/export/stock-summary`, `/jinsi/api/export/asset-register`, `/jinsi/api/export/ledger?item=${l.split("/").pop()}`].map((u) => fetch(u).then(async (r) => [r.status, (await r.arrayBuffer()).byteLength]))), led);
 ok(x.every(([s, b]) => s === 200 && b > 4000), `Excel exports ${JSON.stringify(x)}`);
 
 // ---- खप्ने: custody, transfer, disposal ----
@@ -151,7 +195,7 @@ await store.click("खाता बमोजिम भर्नुहोस्")
 const pdf = async (p, u, n) => { await p.go(u); await p.page.pdf({ path: `${OUT}/${n}.pdf`, preferCSSPageSize: true, printBackground: true }); };
 const first = async (u) => { await store.go(u); return store.page.evaluate(() => [...document.querySelectorAll("main td a")].at(-1)?.getAttribute("href")); };
 for (const [n, u] of [["401", "/kharcha/maag"], ["402", "/kharcha/kharid-adesh"], ["403", "/khapne/dakhila"], ["404", "/kharcha/nikasa"], ["202", "/kharcha/bhuktani"]]) { const h = await first(u); await store.go(h); await store.shot(`paper-${n}`); await pdf(store, h, `paper-${n}`); }
-const laptop = await store.page.evaluate(async () => { const d = new DOMParser().parseFromString(await (await fetch("/khapne/khata")).text(), "text/html"); return [...d.querySelectorAll("main a")].find((a) => a.textContent.includes("ल्यापटप"))?.getAttribute("href"); });
+const laptop = await store.page.evaluate(async () => { const d = new DOMParser().parseFromString(await (await fetch("/jinsi/khapne/khata")).text(), "text/html"); return [...d.querySelectorAll("main a")].find((a) => a.textContent.includes("ल्यापटप"))?.getAttribute("href"); });
 await pdf(store, led, "paper-407"); await store.go(laptop); await store.shot("paper-408"); await pdf(store, laptop, "paper-408");
 await store.page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true }); await store.go("/"); await store.shot("mobile-home", false);
 ok(await store.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "no sideways scroll on a phone");

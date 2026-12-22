@@ -12,9 +12,10 @@ datasource db {
 }
 
 enum Role {
-  SUPER_ADMIN
+  SUPER_ADMIN // main admin (लेखा प्रमुख): all of Lekha, and Jinsi Khata as its एडमिन
   ACCOUNTANT
   AUDITOR
+  JINSI // जिन्सी खाता मात्र: Jinsi Khata with User.jinsiRole; the Lekha API refuses them
 }
 
 enum FundSource {
@@ -130,6 +131,8 @@ model User {
   fullName       String
   post           String    @default("")
   role           Role
+  /// role inside Jinsi Khata (ADMIN, STOREKEEPER, REQUESTER, RECOMMENDER, APPROVER, FINANCE, AUDITOR); set only when role = JINSI
+  jinsiRole      String?
   language       String    @default("ne")
   active         Boolean   @default(true)
   failedAttempts Int       @default(0)

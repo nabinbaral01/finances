@@ -1,8 +1,9 @@
 import { PrismaClient } from '@prisma/client';
 import { seedOrganization } from '../src/seed/seed';
+import { hashPassword } from '../src/auth/auth.service';
 
 /**
- * DEMO data for trying the software (never for production): users admin/lekha/auditor,
+ * DEMO data for trying the software (never for production): users admin/lekha/auditor/jinsi,
  * the client's opening balance and a few appropriations in आन्तरिक चालु for FY 2082/83.
  */
 (async () => {
@@ -17,6 +18,12 @@ import { seedOrganization } from '../src/seed/seed';
       { username: 'auditor', password: process.env.DEMO_AUDITOR_PASSWORD || 'Audit12345', fullName: 'लेखापरीक्षक', post: 'लेखापरीक्षक', role: 'AUDITOR' },
     ],
   });
+  // A Jinsi Khata-only login (it never sees Lekha), added to older demo databases too.
+  if (!(await prisma.user.findUnique({ where: { username: 'jinsi' } }))) {
+    await prisma.user.create({
+      data: { orgId: org.id, username: 'jinsi', passwordHash: await hashPassword(process.env.DEMO_JINSI_PASSWORD || 'Jinsi12345'), fullName: 'स्टोरकिपर', post: 'स्टोरकिपर', role: 'JINSI', jinsiRole: 'STOREKEEPER' },
+    });
+  }
   const fy = await prisma.fiscalYear.findFirstOrThrow({ where: { orgId: org.id, code: '2082/83' } });
   const fund = await prisma.fund.findFirstOrThrow({ where: { orgId: org.id, source: 'INTERNAL', nature: 'RECURRENT' } });
   const admin = await prisma.user.findFirstOrThrow({ where: { orgId: org.id, role: 'SUPER_ADMIN' } });
@@ -44,6 +51,6 @@ import { seedOrganization } from '../src/seed/seed';
     });
     await prisma.voucherCounter.create({ data: { fundId: fund.id, fiscalYearId: fy.id, nextNumber: 160 } });
   }
-  console.log('Demo data ready (FY 2082/83, आन्तरिक चालु). Logins: admin/Admin12345, lekha/Lekha12345, auditor/Audit12345');
+  console.log('Demo data ready (FY 2082/83, आन्तरिक चालु). Logins: admin/Admin12345 (Lekha + Jinsi Khata), lekha/Lekha12345, auditor/Audit12345, jinsi/Jinsi12345 (Jinsi Khata only)');
   await prisma.$disconnect();
 })();
