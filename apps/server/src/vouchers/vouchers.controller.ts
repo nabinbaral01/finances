@@ -18,6 +18,7 @@ const billSchema = z.object({
   gross: zPositiveAmount,
   vatIncluded: z.boolean().default(false),
   contingency: z.boolean().default(false),
+  noTax: z.boolean().default(false),
   taxCode: z.string().min(1),
   tdsOverride: zAmount.optional(),
   tdsOverrideReason: str(500),
@@ -65,10 +66,11 @@ const voucherSchema = z.object({
   payment: z
     .object({
       ...source,
-      expenseAccountId: z.string().uuid(),
+      expenseAccountId: z.string().uuid().optional(),
       bankAccountId: z.string().uuid().optional(),
       paymentMethod: z.enum(['EFT', 'CHEQUE']).default('EFT'),
       contingencyBp: z.number().int().min(0).max(5000).optional(),
+      fromContingency: z.boolean().optional(),
       payees: z
         .array(
           billSchema,

@@ -54,7 +54,7 @@ const en: typeof ne = {
     unnamed: 'The Advance account also holds Rs. {{amount}} without a person\'s name (from the opening balance or debit/credit vouchers).',
   },
   contingency: {
-    spend: 'Spend contingency', kept: 'Kept back', spent: 'Spent', left: 'Left to spend', subsidiary: 'Subsidiary Ledger', accountName: 'Name of account: Contingency', voucherNo: 'Voucher no.', reference: 'Transaction ref. no.', particulars: 'Particulars of transaction', remarks: 'Remarks',
+    spend: 'Spend contingency', payFrom: 'Pay from contingency (not from a budget head)', payFromHelp: 'Left of the contingency kept back, and after this payment.', cutTax: 'Deduct tax (TDS)', kept: 'Kept back', spent: 'Spent', left: 'Left to spend', subsidiary: 'Subsidiary Ledger', accountName: 'Name of account: Contingency', voucherNo: 'Voucher no.', reference: 'Transaction ref. no.', particulars: 'Particulars of transaction', remarks: 'Remarks',
     opening: 'Balance from last year', before: 'Balance before this period', empty: 'No contingency has been kept back or spent yet.',
     title: 'Contingency', allow: 'Can this head use contingency?', allowHint: 'Tick and enter the percentage. Saved at once.', use: 'Deduct contingency', headFirst: 'Choose the expense head first.', rate: 'Contingency (%)', base: 'Cost without VAT',
     help: 'Contingency is a percentage of the cost without VAT. It is spent from this head on top of the bill, but stays in the bank; the payee still gets the bill less tax. To spend it later, use Debit/Credit: debit Contingency, credit Bank.',
@@ -255,6 +255,7 @@ const en: typeof ne = {
     CORRECTION_TAX_SPLIT: 'The tax of this voucher was deposited in separate parts, so the tax amounts cannot be changed here.',
     CORRECTION_NEGATIVE: 'After this correction "{{account}}" becomes Rs. {{balance}}. Save only if that is right.',
     SALARY_NEGATIVE: 'The deduction is more than the salary and allowance.', SALARY_CATEGORY_IN_USE: 'There are workers in this category. Move them to another category first.',
+    CONTINGENCY_SHORT: 'Only Rs. {{left}} of contingency is left, but this voucher spends Rs. {{needed}}.',
     CONTINGENCY_RATE_REQUIRED: 'Enter the contingency percentage (0.01 to 50).',
     CONTINGENCY_NOT_ALLOWED: '"{{account}}" does not use contingency. Tick it in Settings → Budget (only for Internal - Capital expenditure).',
     ADVANCE_ACCOUNT_MISSING: 'The Advance account is missing in settings.', ADVANCE_NOT_FOUND: 'Choose the advance to settle.', ADVANCE_CLOSED: 'This advance is already settled.', ADVANCE_NOTHING: 'Enter a bill or the money returned.',

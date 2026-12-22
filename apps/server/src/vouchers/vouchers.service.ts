@@ -34,6 +34,8 @@ export interface PaymentPayeeInput {
   vatIncluded: boolean;
   /** Contingency is kept back on this bill (at payment.contingencyBp). */
   contingency?: boolean;
+  /** Paid from contingency and no tax is taken from this bill. */
+  noTax?: boolean;
   taxCode: string;
   tdsOverride?: bigint;
   tdsOverrideReason?: string;
@@ -69,11 +71,13 @@ export interface VoucherInput {
     receiptNo?: string;
   };
   payment?: SourceCols & {
-    expenseAccountId: string;
+    expenseAccountId?: string;
     bankAccountId?: string;
     paymentMethod: 'EFT' | 'CHEQUE';
     /** Contingency rate in basis points; absent or 0 = none. */
     contingencyBp?: number;
+    /** Spent from the contingency kept back, not from a budget head. */
+    fromContingency?: boolean;
     payees: PaymentPayeeInput[];
   };
   lines?: LineInput[];
@@ -181,6 +185,8 @@ export class VouchersService {
       if (input.mode === 'SETTLEMENT' && !s) throw fail('ADVANCE_NOT_FOUND');
       const p = s ? { ...s, expenseAccountId: s.expenseAccountId ?? '', paymentMethod: 'CHEQUE' as const, contingencyBp: undefined } : input.payment;
       if (!p || (!s && !p.payees.length)) throw fail('PAYMENT_PAYEE_REQUIRED');
+      const fromContingency = !s && !!input.payment?.fromContingency;
+      if (fromContingency && (fund.source !== 'INTERNAL' || fund.nature !== 'CAPITAL')) throw fail('CONTINGENCY_NOT_ALLOWED', { account: '' });
       const bank = p.bankAccountId
         ? (await this.accountsById(tx, orgId, [p.bankAccountId])).get(p.bankAccountId)
         : await this.defaultAccount(tx, orgId, 'BANK', 'BANK_ACCOUNT_REQUIRED');
@@ -197,18 +203,20 @@ export class VouchersService {
         if (p.paymentMethod === 'EFT' && !payee.accountNo) issues.push({ code: 'PAYEE_BANK_REQUIRED', line: row, params: { name: payee.name } });
         if (pi.gross <= 0n) issues.push({ code: 'LINE_AMOUNT_POSITIVE', line: row });
         if (pi.billDateBs) parseBs(pi.billDateBs);
-        const rule = await this.taxRuleOn(tx, orgId, pi.taxCode, dateAd);
+        // Some contingency spending is taxed and some is not: the user says so bill by bill.
+        const free = fromContingency && !!pi.noTax;
+        const rule = free ? { code: pi.taxCode, rateBp: 0 } : await this.taxRuleOn(tx, orgId, pi.taxCode, dateAd);
         const calc = computeTds({ bill: pi.gross > 0n ? pi.gross : 0n, vatIncluded: pi.vatIncluded, rateBp: rule.rateBp, vatRateBp: org.vatRateBp, rounding: org.tdsRounding });
         let rowTds = calc.tds;
         let reason: string | null = null;
-        if (pi.tdsOverride !== undefined && pi.tdsOverride !== calc.tds) {
+        if (!free && pi.tdsOverride !== undefined && pi.tdsOverride !== calc.tds) {
           if (!pi.tdsOverrideReason || pi.tdsOverrideReason.trim().length < 5) issues.push({ code: 'TDS_OVERRIDE_REASON', line: row });
           if (pi.tdsOverride < 0n || pi.tdsOverride > pi.gross) issues.push({ code: 'TDS_OVERRIDE_RANGE', line: row });
           rowTds = pi.tdsOverride;
           reason = pi.tdsOverrideReason?.trim() ?? null;
         }
-        if (rule.rateBp === 0 && !(pi.tdsOverrideReason?.trim())) issues.push({ code: 'TDS_EXEMPT_REASON', line: row });
-        if (rule.rateBp === 0) reason = pi.tdsOverrideReason?.trim() ?? null;
+        if (!free && rule.rateBp === 0 && !(pi.tdsOverrideReason?.trim())) issues.push({ code: 'TDS_EXEMPT_REASON', line: row });
+        if (!free && rule.rateBp === 0) reason = pi.tdsOverrideReason?.trim() ?? null;
 
         if (pi.billNo?.trim() && !input.confirmDuplicate) {
           const dup = await tx.voucherPayee.findFirst({
@@ -245,9 +253,11 @@ export class VouchersService {
           eftRef: '',
         });
       }
-      const head = (await this.accountsById(tx, orgId, [p.expenseAccountId])).get(p.expenseAccountId);
+      // From contingency: the debit is the contingency account itself, so no budget head is spent.
+      const debitId = fromContingency ? (await this.contingencyAccount(tx, orgId)).id : p.expenseAccountId ?? '';
+      const head = (await this.accountsById(tx, orgId, [debitId])).get(debitId);
       let contingency: { accountId: string; amount: bigint } | undefined;
-      const counted = p.payees.filter((x) => x.contingency);
+      const counted = fromContingency ? [] : p.payees.filter((x) => x.contingency);
       if (counted.length && !p.contingencyBp) throw fail('CONTINGENCY_RATE_REQUIRED');
       if (p.contingencyBp && counted.length) {
         if (fund.source !== 'INTERNAL' || fund.nature !== 'CAPITAL' || !head?.contingencyBp) throw fail('CONTINGENCY_NOT_ALLOWED', { account: head ? `${head.code} ${head.nameNe}` : '' });
@@ -269,8 +279,8 @@ export class VouchersService {
           throw fail((e as Error).message);
         }
         advance.advanceId = adv.id;
-        built = buildSettlementLines({ expenseAccountId: p.expenseAccountId, bankAccountId: bank.id, tdsAccountId: tdsAcc.id, advanceAccountId: adv.lines.find((l) => l.accountKind === 'ADVANCE')!.accountId, gross, tds, returned: s.returned, ...r });
-      } else built = buildPaymentLines({ expenseAccountId: p.expenseAccountId, bankAccountId: bank.id, tdsAccountId: tdsAcc.id, bill: gross, tds, contingency });
+        built = buildSettlementLines({ expenseAccountId: debitId, bankAccountId: bank.id, tdsAccountId: tdsAcc.id, advanceAccountId: adv.lines.find((l) => l.accountKind === 'ADVANCE')!.accountId, gross, tds, returned: s.returned, ...r });
+      } else built = buildPaymentLines({ expenseAccountId: debitId, bankAccountId: bank.id, tdsAccountId: tdsAcc.id, bill: gross, tds, contingency });
       // Activity/component belong to the expense head only; funding source applies to every line.
       lines = built.map((l) =>
         l.accountKind === 'EXPENSE' ? { ...l, ...src } : { ...l, src1Agency: src.src1Agency, src1Method: src.src1Method, src2Agency: src.src2Agency, src2Method: src.src2Method },
@@ -348,7 +358,7 @@ export class VouchersService {
       if (acc.kind === 'EXPENSE' && acc.source && acc.source !== fund.source) issues.push({ code: 'HEAD_SOURCE_MISMATCH', line: i + 1, params: { account: `${acc.code} ${acc.nameNe}` } });
       if (acc.kind === 'REVENUE' && acc.source !== fund.source) issues.push({ code: 'INCOME_SOURCE_MISMATCH', line: i + 1, params: { account: `${acc.code} ${acc.nameNe}` } });
     });
-    if ((input.mode === 'PAYMENT' || input.settlement?.payees.length) && lines[0]?.accountKind !== 'EXPENSE') issues.push({ code: 'PAYMENT_EXPENSE_HEAD_REQUIRED' });
+    if (((input.mode === 'PAYMENT' && !input.payment?.fromContingency) || input.settlement?.payees.length) && lines[0]?.accountKind !== 'EXPENSE') issues.push({ code: 'PAYMENT_EXPENSE_HEAD_REQUIRED' });
     issues.push(...validateLines(lines).filter((i) => !(i.code === 'LINE_ACCOUNT_REQUIRED' && issues.some((x) => x.code === i.code && x.line === i.line))));
     if (issues.length) throw invalid(issues);
     if (warnings.length) throw new AppError('VOUCHER_WARNINGS', {}, HttpStatus.CONFLICT, warnings);
@@ -571,6 +581,14 @@ export class VouchersService {
     if (v.mode === 'TAX_DEPOSIT') {
       const rows = await tx.voucherPayee.aggregate({ where: { depositVoucherId: v.id }, _sum: { tds: true } });
       if ((rows._sum.tds ?? 0n) !== v.totalAmount) throw fail('TAX_DEPOSIT_MISMATCH');
+    }
+
+    // Only what was kept back can be spent from contingency.
+    const held = await tx.ledgerAccount.findUnique({ where: { orgId_kind_code_activityNo: { orgId: actor.orgId, kind: 'DEPOSIT', code: 'CONTINGENCY', activityNo: '' } } });
+    const spend = held ? v.lines.reduce((s, l) => (l.accountId !== held.id ? s : l.side === 'DR' ? s + l.amount : s - l.amount), 0n) : 0n;
+    if (held && spend > 0n) {
+      const left = -(((await openings(tx, v.fiscalYearId, v.fundId)).get(held.id) ?? 0n) + ((await netByAccount(tx, v.fiscalYearId, v.fundId, { accountIds: [held.id] })).get(held.id) ?? 0n));
+      if (spend > left) throw fail('CONTINGENCY_SHORT', { left: formatNepali(left), needed: formatNepali(spend) });
     }
 
     if (v.mode === 'SETTLEMENT') {

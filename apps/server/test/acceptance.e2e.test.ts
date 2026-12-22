@@ -1043,6 +1043,32 @@ test('salary bill: usual amounts and social security tax fill a month to the fig
   await as('lekha').del(`/salary/categories/${c.id}`).expect(200);
 });
 
+test('paying from contingency: one bill with tax, one without; never more than is left; no budget spent', async () => {
+  const held = (await as('admin').get('/accounts')).body.find((a: { code: string }) => a.code === 'CONTINGENCY').id as string;
+  const url = `/funds/${capitalFund}/vouchers`;
+  const left = async () => -Number((await as('lekha').get(`/funds/${capitalFund}/account-balances?fy=${fy}`)).body.find((a: { id: string }) => a.id === held).balance);
+  const keep = (await as('lekha').post(url, { dateBs: '2083.03.25', narration: 'राखिएको', mode: 'MANUAL', lines: [{ side: 'DR', accountId: head.BANK, amount: '50000' }, { side: 'CR', accountId: held, amount: '50000' }] })).body;
+  await as('lekha').post(`/vouchers/${keep.id}/approve`).expect(201);
+  const before = await left();
+  const pay = (bills: object[], more: object = {}) => ({ dateBs: '2083.03.26', narration: 'अनुगमन खर्च', mode: 'PAYMENT', confirmDuplicate: true, payment: { fromContingency: true, payees: bills, ...more } });
+  const bill = (gross: string, noTax: boolean) => ({ payeeId: payee.firm, gross, vatIncluded: false, taxCode: 'NON_VAT_FIRM', noTax });
+  expect((await as('lekha').post(`/funds/${fund}/vouchers`, pay([bill('100', false)]))).body.code).toBe('CONTINGENCY_NOT_ALLOWED'); // चालु
+  const spent = async () => JSON.stringify((await as('lekha').get(`/funds/${capitalFund}/budget-position?fy=${fy}`)).body.map((h: { spent: string }) => h.spent));
+  const budget = await spent();
+  const v = (await as('lekha').post(url, pay([bill('10000', false), bill('5000', true)]))).body;
+  expect(v.lines.map((l: { side: string; accountKind: string; amount: string }) => [l.side, l.accountKind, l.amount])).toEqual([['DR', 'DEPOSIT', '15000.00'], ['CR', 'BANK', '14850.00'], ['CR', 'TDS_PAYABLE', '150.00']]);
+  expect(v.payees.map((p: { tds: string; taxRateBp: number }) => [p.tds, p.taxRateBp])).toEqual([['150.00', 150], ['0.00', 0]]);
+  // A bill without tax needs no exemption reason; without fromContingency the tick is ignored.
+  expect((await as('lekha').post(url, { ...pay([bill('100', true)]), payment: { expenseAccountId: head['कार्यालय संचालन'], payees: [bill('100', true)] } })).body.code).toBe('VOUCHER_INVALID');
+  expect((await as('lekha').post(`/vouchers/${v.id}/approve`)).status).toBe(201);
+  expect(before - (await left())).toBe(15000);
+  expect(await spent()).toBe(budget);
+  const big = (await as('lekha').post(url, pay([bill(String((await left()) + 1), true)]))).body;
+  expect((await as('lekha').post(`/vouchers/${big.id}/approve`)).body).toMatchObject({ code: 'CONTINGENCY_SHORT' });
+  await as('lekha').post(`/vouchers/${big.id}/cancel`, { reason: 'cleanup' }).expect(201);
+  expect((await as('admin').get(`/reports/trial-balance?fy=${fy}`)).body.balanced).toBe(true);
+});
+
 // Last on purpose: it leaves the shared bank account below zero.
 test('a payment above the bank balance can be finalised once confirmed, and the confirmation is audited', async () => {
   const amount = '999999999';

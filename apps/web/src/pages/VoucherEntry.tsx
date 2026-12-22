@@ -26,6 +26,8 @@ interface PayRow {
   gross: string;
   vatIncluded: boolean;
   contingency: boolean;
+  /** Paid from contingency without taking tax. */
+  noTax: boolean;
   taxCode: string;
   override: boolean;
   tdsOverride: string;
@@ -43,7 +45,7 @@ interface ManualLine {
   src2Agency: string;
   src2Method: string;
 }
-const emptyPay = (): PayRow => ({ payeeId: null, billNo: '', billDateBs: '', gross: '', vatIncluded: false, contingency: false, taxCode: 'NON_VAT_FIRM', override: false, tdsOverride: '', tdsOverrideReason: '' });
+const emptyPay = (): PayRow => ({ payeeId: null, billNo: '', billDateBs: '', gross: '', vatIncluded: false, contingency: false, noTax: false, taxCode: 'NON_VAT_FIRM', override: false, tdsOverride: '', tdsOverrideReason: '' });
 const emptyLine = (side: 'DR' | 'CR'): ManualLine => ({ side, accountId: null, amount: '', activityNo: '', componentNo: '', src1Agency: '', src1Method: '', src2Agency: '', src2Method: '' });
 
 const amt = (s: string): bigint | null => {
@@ -77,7 +79,9 @@ export default function VoucherEntry() {
   const defaultDate = meta && fy ? (meta.todayBs >= fy.startBs && meta.todayBs <= fy.endBs ? meta.todayBs : fy.startBs) : '';
   // The पेस्की page opens this form ready for giving or settling.
   const [asked] = useSearchParams();
-  const [mode, setMode] = useState<Mode>(() => (['ADVANCE', 'SETTLEMENT'].includes(asked.get('mode') ?? '') ? (asked.get('mode') as Mode) : asked.get('mode') === 'CONTINGENCY' ? 'MANUAL' : 'PAYMENT'));
+  const [mode, setMode] = useState<Mode>(() => (['ADVANCE', 'SETTLEMENT'].includes(asked.get('mode') ?? '') ? (asked.get('mode') as Mode) : 'PAYMENT'));
+  // The contingency ledger's "spend" button: a payment from the money kept back.
+  const [fromCont, setFromCont] = useState(asked.get('mode') === 'CONTINGENCY');
   const [adv, setAdv] = useState({ payeeId: null as string | null, amount: '', dueBs: '', headId: null as string | null, method: 'CHEQUE' });
   const [settle, setSettle] = useState({ advanceId: asked.get('advance') ?? '', returned: '' });
   const [h, setH] = useState({ type: 'NORMAL', dateBs: defaultDate, budgetSubHeadId: '', projectName: '', eftRef: '', narration: '' });
@@ -108,12 +112,6 @@ export default function VoucherEntry() {
     if (!h.dateBs && defaultDate) setH((x) => ({ ...x, dateBs: defaultDate }));
   }, [defaultDate]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Spending contingency money: Dr contingency / Cr bank, ready to be given its amount and description.
-  useEffect(() => {
-    const find = (f: (a: Account) => boolean) => accounts.data?.find((a) => a.active && f(a))?.id ?? null;
-    if (asked.get('mode') === 'CONTINGENCY' && !id && accounts.data) setLines([{ ...emptyLine('DR'), accountId: find((a) => a.code === CONTINGENCY_CODE) }, { ...emptyLine('CR'), accountId: find((a) => a.kind === 'BANK') }]);
-  }, [accounts.data]); // eslint-disable-line react-hooks/exhaustive-deps
-
   // Load an existing draft for editing.
   useEffect(() => {
     const v = existing.data;
@@ -129,11 +127,12 @@ export default function VoucherEntry() {
       if (v.mode === 'SETTLEMENT') setSettle({ advanceId: v.advanceId ?? '', returned: v.lines.find((l: { accountKind: string; side: string }) => l.accountKind === 'BANK' && l.side === 'DR')?.amount ?? '' });
       setContRate(v.contingencyBp ? String(v.contingencyBp / 100) : '');
       const exp = v.lines.find((l: { accountKind: string }) => l.accountKind === 'EXPENSE');
+      setFromCont(v.mode === 'PAYMENT' && v.lines.some((l: { side: string; account?: { code: string } }) => l.side === 'DR' && l.account?.code === CONTINGENCY_CODE));
       setPay({ expenseAccountId: exp?.accountId ?? null, paymentMethod: 'CHEQUE', activityNo: exp?.activityNo ?? '', componentNo: exp?.componentNo ?? '', src1Agency: exp?.src1Agency ?? '', src1Method: exp?.src1Method ?? '', src2Agency: exp?.src2Agency ?? '', src2Method: exp?.src2Method ?? '' });
       if (!v.payees.length) setRows([emptyPay()]);
       else setRows(
-        v.payees.map((p: { payeeId: string; billNo: string; billDateBs: string; gross: string; vatIncluded: boolean; contingency: boolean; taxCode: string; tds: string; tdsOverrideReason: string | null }) => ({
-          payeeId: p.payeeId, billNo: p.billNo, billDateBs: p.billDateBs, gross: p.gross, vatIncluded: p.vatIncluded, contingency: !!p.contingency, taxCode: p.taxCode ?? 'NON_VAT_FIRM',
+        v.payees.map((p: { payeeId: string; billNo: string; billDateBs: string; gross: string; vatIncluded: boolean; contingency: boolean; taxCode: string; taxRateBp: number; tds: string; tdsOverrideReason: string | null }) => ({
+          payeeId: p.payeeId, billNo: p.billNo, billDateBs: p.billDateBs, gross: p.gross, vatIncluded: p.vatIncluded, contingency: !!p.contingency, noTax: p.taxRateBp === 0 && p.taxCode !== 'EXEMPT', taxCode: p.taxCode ?? 'NON_VAT_FIRM',
           override: !!p.tdsOverrideReason && p.taxCode !== 'EXEMPT', tdsOverride: p.tds, tdsOverrideReason: p.tdsOverrideReason ?? '',
         })),
       );
@@ -148,8 +147,9 @@ export default function VoucherEntry() {
     const g = amt(r.gross);
     const tr = rule(r.taxCode);
     if (!g || !tr || !meta) return null;
-    const c = computeTds({ bill: g, vatIncluded: r.vatIncluded, rateBp: tr.rateBp, vatRateBp: meta.org.vatRateBp, rounding: meta.org.tdsRounding as TdsRounding });
-    const o = r.override ? amt(r.tdsOverride) ?? (r.tdsOverride.trim() === '0' ? 0n : null) : null;
+    const free = fromCont && mode === 'PAYMENT' && r.noTax;
+    const c = computeTds({ bill: g, vatIncluded: r.vatIncluded, rateBp: free ? 0 : tr.rateBp, vatRateBp: meta.org.vatRateBp, rounding: meta.org.tdsRounding as TdsRounding });
+    const o = r.override && !free ? amt(r.tdsOverride) ?? (r.tdsOverride.trim() === '0' ? 0n : null) : null;
     const tds = o ?? c.tds;
     return { ...c, tds, net: g - tds };
   };
@@ -168,7 +168,7 @@ export default function VoucherEntry() {
     return { gross, tds, net: gross - tds };
   }, [rows, meta]); // eslint-disable-line react-hooks/exhaustive-deps
   // Contingency: charged to the head on top of the bills; the payee's money does not change.
-  const counted = mode === 'PAYMENT' && usesContingency(fund) && rows.some((r) => r.contingency);
+  const counted = mode === 'PAYMENT' && !fromCont && usesContingency(fund) && rows.some((r) => r.contingency);
   const contBp = counted ? percentToBp(contRate) ?? 0 : 0;
   const contingency = useMemo(
     () => computeContingency({ bills: rows.filter((r) => r.contingency).map((r) => ({ bill: amt(r.gross) ?? 0n, vatIncluded: r.vatIncluded })), rateBp: contBp, vatRateBp: meta?.org.vatRateBp, rounding: meta?.org.tdsRounding as TdsRounding | undefined }),
@@ -193,6 +193,9 @@ export default function VoucherEntry() {
   const narrowed = ownHeads || hasBudget;
   // Correcting a finalised voucher (reached through CorrectVoucher): its own amount is already counted as spent.
   const correcting = existing.data?.status === 'APPROVED' && !!meta?.org.editFinalised;
+  // What is left of the contingency kept back (its account is a credit balance), before this payment.
+  const contAcc = accounts.data?.find((a) => a.code === CONTINGENCY_CODE);
+  const contLeft = -parseAmount(balances.data?.find((b) => b.id === contAcc?.id)?.balance ?? '0') + (correcting && fromCont ? parseAmount(existing.data.totalAmount) : 0n);
   const alreadySpent = correcting ? (existing.data.lines as { accountKind: string; accountId: string; amount: string }[]).filter((l) => l.accountKind === 'EXPENSE' && l.accountId === pay.expenseAccountId).reduce((s, l) => s + parseAmount(l.amount), 0n) : 0n;
   const remainingAfter = head ? parseAmount(head.remaining) + alreadySpent - expense : null;
 
@@ -232,6 +235,7 @@ export default function VoucherEntry() {
       gross: toLatinDigits(r.gross),
       vatIncluded: r.vatIncluded,
       contingency: counted && r.contingency,
+      noTax: fromCont && r.noTax,
       taxCode: r.taxCode,
       ...(r.override ? { tdsOverride: toLatinDigits(r.tdsOverride || '0') } : {}),
       ...(r.override || r.taxCode === 'EXEMPT' ? { tdsOverrideReason: r.tdsOverrideReason } : {}),
@@ -256,6 +260,7 @@ export default function VoucherEntry() {
       ? {
           payment: {
             ...pay,
+            ...(fromCont ? { fromContingency: true, expenseAccountId: undefined } : {}),
             ...(contBp ? { contingencyBp: contBp } : {}),
             payees: bills(rows),
           },
@@ -451,7 +456,20 @@ export default function VoucherEntry() {
               </Card>
             )}
             <Card className="space-y-4 p-4">
+              {mode === 'PAYMENT' && usesContingency(fund) && (
+                <label className="flex items-center gap-2 font-medium">
+                  <input type="checkbox" className="h-4 w-4" checked={fromCont} onChange={(e) => setFromCont(e.target.checked)} />
+                  {t('contingency.payFrom')}
+                </label>
+              )}
               <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+                {fromCont && mode === 'PAYMENT' ? (
+                  <Field label={`१. ${t('contingency.title')}`} hint={t('contingency.payFromHelp')}>
+                    <div className={cx('rounded-md border border-border px-3 py-2 tabular-nums', contLeft - totals.gross < 0n ? 'text-danger' : '')}>
+                      {t('contingency.left')}: <b>{paisa(contLeft)}</b> → {paisa(contLeft - totals.gross)}
+                    </div>
+                  </Field>
+                ) : (
                 <Field required label={`१. ${t('entry.head')}`}>
                   <Combobox
                     // Only this year's programme (heads with a budget) unless the user asks for all heads;
@@ -484,6 +502,7 @@ export default function VoucherEntry() {
                     </label>
                   )}
                 </Field>
+                )}
                 {mode === 'PAYMENT' && (
                   <Field required label={t('entry.method')}>
                     <Select value={pay.paymentMethod} onChange={(e) => setPay({ ...pay, paymentMethod: e.target.value })}>
@@ -585,11 +604,17 @@ export default function VoucherEntry() {
                         {t('entry.vatIncluded')}
                       </label>
                       {r.vatIncluded && p && !p.vatRegistered && <p className="text-xs text-warn">{t('entry.vatNotRegistered')}</p>}
-                      <label className="flex items-center gap-2">
+                      {!(fromCont && r.noTax) && <label className="flex items-center gap-2">
                         <input type="checkbox" className="h-4 w-4" checked={r.override} onChange={(e) => setRow(i, { override: e.target.checked, tdsOverride: c ? formatNepali(c.tds).replace(/,/g, '') : '' })} />
                         {t('entry.overrideTds')}
-                      </label>
-                      {mode === 'PAYMENT' && usesContingency(fund) && (
+                      </label>}
+                      {fromCont && mode === 'PAYMENT' && (
+                        <label className="flex items-center gap-2">
+                          <input type="checkbox" className="h-4 w-4" checked={!r.noTax} onChange={(e) => setRow(i, { noTax: !e.target.checked })} />
+                          {t('contingency.cutTax')}
+                        </label>
+                      )}
+                      {mode === 'PAYMENT' && !fromCont && usesContingency(fund) && (
                         <div>
                           <label className={cx('flex items-center gap-2', !head?.contingencyBp && !r.contingency && 'text-subtle')}>
                             <input
@@ -609,7 +634,7 @@ export default function VoucherEntry() {
                       )}
                     </div>
                   </div>
-                  {(r.override || r.taxCode === 'EXEMPT') && (
+                  {(r.override || r.taxCode === 'EXEMPT') && !(fromCont && r.noTax) && (
                     <div className="grid gap-4 sm:grid-cols-[1fr_3fr]">
                       {r.override ? (
                         <Field required label={t('entry.tds')}>
@@ -676,7 +701,7 @@ export default function VoucherEntry() {
             {mode === 'PAYMENT' && (
             <Card className={cx('grid gap-3 p-4 text-center', contBp ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3')}>
               <div>
-                <div className="text-sm text-subtle">{t('voucher.debit')} ({t('entry.head')})</div>
+                <div className="text-sm text-subtle">{t('voucher.debit')} ({fromCont ? t('contingency.title') : t('entry.head')})</div>
                 <div className="text-lg font-semibold tabular-nums">{paisa(expense)}</div>
               </div>
               {contBp > 0 && (
