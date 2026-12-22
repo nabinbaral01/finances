@@ -1,0 +1,15 @@
+node_modules
+.next
+.next-*
+.env
+.env.*
+!.env.example
+.local-db
+*.tsbuildinfo
+next-env.d.ts
+shots
+tests
+.vscode
+.github
+.vercel
+manual

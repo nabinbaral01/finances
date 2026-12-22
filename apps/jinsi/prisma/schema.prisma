@@ -1,0 +1,922 @@
+// जिन्सी खाता — database schema.
+// Money is Decimal(14,2). Unit rates keep 4 decimals so that amounts (the authoritative
+// figure) never drift; quantities keep 3 decimals (litre, kg …).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OfficeLevel {
+  FEDERAL
+  PROVINCE
+  LOCAL
+}
+
+enum IssueMethod {
+  FIFO
+  WEIGHTED_AVERAGE
+}
+
+enum Role {
+  ADMIN
+  STOREKEEPER
+  REQUESTER
+  RECOMMENDER
+  APPROVER
+  FINANCE
+  AUDITOR
+}
+
+enum FyStatus {
+  OPEN
+  CLOSED
+}
+
+enum ItemType {
+  CONSUMABLE
+  NON_CONSUMABLE
+}
+
+enum DocType {
+  REQUISITION
+  PURCHASE_ORDER
+  RECEIPT
+  ISSUE
+  TRANSFER
+  DISPOSAL
+  PAYMENT
+}
+
+enum DocStatus {
+  DRAFT
+  RECOMMENDED
+  APPROVED
+  REVERSED
+  CANCELLED
+}
+
+enum StoreDecision {
+  BUY
+  IN_STOCK
+}
+
+enum ReceiptSource {
+  PURCHASE
+  TRANSFER_IN
+  GRANT
+  DONATION
+  OTHER
+  OPENING
+}
+
+enum DisposalMethod {
+  AUCTION
+  WRITE_OFF
+}
+
+enum AssetCondition {
+  WORKING
+  NEEDS_REPAIR
+  DAMAGED
+  TO_AUCTION
+}
+
+enum AssetStatus {
+  ACTIVE
+  TRANSFERRED
+  DISPOSED
+  REVERSED
+}
+
+enum LedgerSource {
+  OPENING
+  RECEIPT
+  ISSUE
+  TRANSFER
+  DISPOSAL
+}
+
+model Office {
+  id                     String                  @id @default(cuid())
+  name                   String
+  level                  OfficeLevel             @default(LOCAL)
+  ministry               String?
+  code                   String
+  address                String?
+  pan                    String?
+  phone                  String?
+  /// small data-URL image; the printed forms show a placeholder box when empty
+  logo                   String?
+  vatRate                Decimal                 @default(13) @db.Decimal(5, 2)
+  includeVatInCost       Boolean                 @default(true)
+  issueMethod            IssueMethod             @default(FIFO)
+  /// form key -> printed म.ले.प. form number
+  formNumbers            Json                    @default("{}")
+  /// [name, english][] for the item form; null means the standard list in src/lib/units.ts
+  unitNames              Json?
+  createdAt              DateTime                @default(now())
+  users                  User[]
+  fiscalYears            FiscalYear[]
+  items                  Item[]
+  suppliers              Supplier[]
+  units                  AssetUnit[]
+  lots                   StockLot[]
+  entries                LedgerEntry[]
+  counters               DocumentCounter[]
+  approvals              Approval[]
+  auditLogs              AuditLog[]
+  inspections            Inspection[]
+  requisitions           Requisition[]
+  purchaseOrders         PurchaseOrder[]
+  receipts               Receipt[]
+  issues                 Issue[]
+  transfers              Transfer[]
+  disposals              Disposal[]
+  paymentRecommendations PaymentRecommendation[]
+  recycleBatches         RecycleBatch[]
+}
+
+model User {
+  id                               String                  @id @default(cuid())
+  officeId                         String
+  office                           Office                  @relation(fields: [officeId], references: [id])
+  name                             String
+  email                            String                  @unique
+  passwordHash                     String
+  role                             Role
+  post                             String?
+  department                       String?
+  active                           Boolean                 @default(true)
+  failedLogins                     Int                     @default(0)
+  lockedUntil                      DateTime?
+  createdAt                        DateTime                @default(now())
+  approvals                        Approval[]
+  auditLogs                        AuditLog[]
+  inspections                      Inspection[]
+  assignments                      AssetAssignment[]
+  recycleBatches                   RecycleBatch[]
+  financedPOs                      PurchaseOrder[]         @relation("PurchaseOrderFinance")
+  storeChecks                      Requisition[]           @relation("RequisitionStore")
+  requisitionPrepared              Requisition[]           @relation("RequisitionPrepared")
+  requisitionRecommended           Requisition[]           @relation("RequisitionRecommended")
+  requisitionApproved              Requisition[]           @relation("RequisitionApproved")
+  requisitionReversed              Requisition[]           @relation("RequisitionReversed")
+  purchaseOrderPrepared            PurchaseOrder[]         @relation("PurchaseOrderPrepared")
+  purchaseOrderRecommended         PurchaseOrder[]         @relation("PurchaseOrderRecommended")
+  purchaseOrderApproved            PurchaseOrder[]         @relation("PurchaseOrderApproved")
+  purchaseOrderReversed            PurchaseOrder[]         @relation("PurchaseOrderReversed")
+  receiptPrepared                  Receipt[]               @relation("ReceiptPrepared")
+  receiptRecommended               Receipt[]               @relation("ReceiptRecommended")
+  receiptApproved                  Receipt[]               @relation("ReceiptApproved")
+  receiptReversed                  Receipt[]               @relation("ReceiptReversed")
+  issuePrepared                    Issue[]                 @relation("IssuePrepared")
+  issueRecommended                 Issue[]                 @relation("IssueRecommended")
+  issueApproved                    Issue[]                 @relation("IssueApproved")
+  issueReversed                    Issue[]                 @relation("IssueReversed")
+  transferPrepared                 Transfer[]              @relation("TransferPrepared")
+  transferRecommended              Transfer[]              @relation("TransferRecommended")
+  transferApproved                 Transfer[]              @relation("TransferApproved")
+  transferReversed                 Transfer[]              @relation("TransferReversed")
+  disposalPrepared                 Disposal[]              @relation("DisposalPrepared")
+  disposalRecommended              Disposal[]              @relation("DisposalRecommended")
+  disposalApproved                 Disposal[]              @relation("DisposalApproved")
+  disposalReversed                 Disposal[]              @relation("DisposalReversed")
+  paymentRecommendationPrepared    PaymentRecommendation[] @relation("PaymentRecommendationPrepared")
+  paymentRecommendationRecommended PaymentRecommendation[] @relation("PaymentRecommendationRecommended")
+  paymentRecommendationApproved    PaymentRecommendation[] @relation("PaymentRecommendationApproved")
+  paymentRecommendationReversed    PaymentRecommendation[] @relation("PaymentRecommendationReversed")
+}
+
+model FiscalYear {
+  id                     String                  @id @default(cuid())
+  officeId               String
+  office                 Office                  @relation(fields: [officeId], references: [id])
+  /// BS start year, e.g. 2083 for 2083/84
+  startYear              Int
+  startDate              DateTime                @db.Date
+  endDate                DateTime                @db.Date
+  status                 FyStatus                @default(OPEN)
+  closedAt               DateTime?
+  entries                LedgerEntry[]
+  counters               DocumentCounter[]
+  inspections            Inspection[]
+  requisitions           Requisition[]
+  purchaseOrders         PurchaseOrder[]
+  receipts               Receipt[]
+  issues                 Issue[]
+  transfers              Transfer[]
+  disposals              Disposal[]
+  paymentRecommendations PaymentRecommendation[]
+  recycled               RecycleRecord[]
+
+  @@unique([officeId, startYear])
+}
+
+model Item {
+  id                 String              @id @default(cuid())
+  officeId           String
+  office             Office              @relation(fields: [officeId], references: [id])
+  code               String
+  name               String
+  type               ItemType
+  unit               String
+  spec               String?
+  category           String?
+  reorderLevel       Decimal?            @db.Decimal(14, 3)
+  active             Boolean             @default(true)
+  createdAt          DateTime            @default(now())
+  units              AssetUnit[]
+  lots               StockLot[]
+  entries            LedgerEntry[]
+  inspectionLines    InspectionLine[]
+  requisitionLines   RequisitionLine[]
+  purchaseOrderLines PurchaseOrderLine[]
+  receiptLines       ReceiptLine[]
+  issueLines         IssueLine[]
+  transferLines      TransferLine[]
+  disposalLines      DisposalLine[]
+
+  @@unique([officeId, code])
+  @@index([officeId, type])
+}
+
+model Supplier {
+  id       String          @id @default(cuid())
+  officeId String
+  office   Office          @relation(fields: [officeId], references: [id])
+  name     String
+  address  String?
+  pan      String?
+  phone    String?
+  orders   PurchaseOrder[]
+
+  @@unique([officeId, name])
+}
+
+/// माग फाराम (४०१)
+model Requisition {
+  id              String            @id @default(cuid())
+  officeId        String
+  office          Office            @relation(fields: [officeId], references: [id])
+  fyId            String
+  fy              FiscalYear        @relation(fields: [fyId], references: [id])
+  itemType        ItemType
+  no              Int
+  date            DateTime          @db.Date
+  status          DocStatus         @default(DRAFT)
+  remarks         String?
+  preparedById    String
+  preparedBy      User              @relation("RequisitionPrepared", fields: [preparedById], references: [id])
+  preparedAt      DateTime          @default(now())
+  recommendedById String?
+  recommendedBy   User?             @relation("RequisitionRecommended", fields: [recommendedById], references: [id])
+  recommendedAt   DateTime?
+  approvedById    String?
+  approvedBy      User?             @relation("RequisitionApproved", fields: [approvedById], references: [id])
+  approvedAt      DateTime?
+  reversedById    String?
+  reversedBy      User?             @relation("RequisitionReversed", fields: [reversedById], references: [id])
+  reversedAt      DateTime?
+  reversalDate    DateTime?         @db.Date
+  reversalReason  String?
+  updatedAt       DateTime          @updatedAt
+  lines           RequisitionLine[]
+
+  department    String?
+  purpose       String?
+  storeDecision StoreDecision?
+  storeById     String?
+  storeBy       User?             @relation("RequisitionStore", fields: [storeById], references: [id])
+  storeAt       DateTime?
+  orders        PurchaseOrder[]
+  issues        Issue[]
+  assignments   AssetAssignment[]
+
+  @@unique([officeId, fyId, no])
+  @@index([officeId, itemType, status])
+}
+
+model RequisitionLine {
+  id    String      @id @default(cuid())
+  docId String
+  doc   Requisition @relation(fields: [docId], references: [id], onDelete: Cascade)
+  sn    Int
+
+  itemId  String
+  item    Item    @relation(fields: [itemId], references: [id])
+  spec    String?
+  qty     Decimal @db.Decimal(14, 3)
+  remarks String?
+}
+
+/// खरिद आदेश (४०२)
+model PurchaseOrder {
+  id              String              @id @default(cuid())
+  officeId        String
+  office          Office              @relation(fields: [officeId], references: [id])
+  fyId            String
+  fy              FiscalYear          @relation(fields: [fyId], references: [id])
+  itemType        ItemType
+  no              Int
+  date            DateTime            @db.Date
+  status          DocStatus           @default(DRAFT)
+  remarks         String?
+  preparedById    String
+  preparedBy      User                @relation("PurchaseOrderPrepared", fields: [preparedById], references: [id])
+  preparedAt      DateTime            @default(now())
+  recommendedById String?
+  recommendedBy   User?               @relation("PurchaseOrderRecommended", fields: [recommendedById], references: [id])
+  recommendedAt   DateTime?
+  approvedById    String?
+  approvedBy      User?               @relation("PurchaseOrderApproved", fields: [approvedById], references: [id])
+  approvedAt      DateTime?
+  reversedById    String?
+  reversedBy      User?               @relation("PurchaseOrderReversed", fields: [reversedById], references: [id])
+  reversedAt      DateTime?
+  reversalDate    DateTime?           @db.Date
+  reversalReason  String?
+  updatedAt       DateTime            @updatedAt
+  lines           PurchaseOrderLine[]
+
+  requisitionId   String?
+  requisition     Requisition? @relation(fields: [requisitionId], references: [id])
+  supplierId      String?
+  supplier        Supplier?    @relation(fields: [supplierId], references: [id])
+  supplierName    String
+  supplierAddress String?
+  supplierPan     String?
+  supplierPhone   String?
+  decisionNo      String?
+  decisionDate    DateTime?    @db.Date
+  budgetSubhead   String?
+  expenseHead     String?
+  activityNo      String?
+  deliveryDate    DateTime?    @db.Date
+  vatApplicable   Boolean      @default(true)
+  vatRate         Decimal      @default(13) @db.Decimal(5, 2)
+  financeById     String?
+  financeBy       User?        @relation("PurchaseOrderFinance", fields: [financeById], references: [id])
+  financeAt       DateTime?
+  receipts        Receipt[]
+
+  @@unique([officeId, fyId, no])
+  @@index([officeId, itemType, status])
+}
+
+model PurchaseOrderLine {
+  id    String        @id @default(cuid())
+  docId String
+  doc   PurchaseOrder @relation(fields: [docId], references: [id], onDelete: Cascade)
+  sn    Int
+
+  itemId  String
+  item    Item    @relation(fields: [itemId], references: [id])
+  spec    String?
+  qty     Decimal @db.Decimal(14, 3)
+  remarks String?
+
+  model  String?
+  rate   Decimal @db.Decimal(14, 2)
+  amount Decimal @db.Decimal(14, 2)
+}
+
+/// दाखिला प्रतिवेदन (४०३)
+model Receipt {
+  id              String        @id @default(cuid())
+  officeId        String
+  office          Office        @relation(fields: [officeId], references: [id])
+  fyId            String
+  fy              FiscalYear    @relation(fields: [fyId], references: [id])
+  itemType        ItemType
+  no              Int
+  date            DateTime      @db.Date
+  status          DocStatus     @default(DRAFT)
+  remarks         String?
+  preparedById    String
+  preparedBy      User          @relation("ReceiptPrepared", fields: [preparedById], references: [id])
+  preparedAt      DateTime      @default(now())
+  recommendedById String?
+  recommendedBy   User?         @relation("ReceiptRecommended", fields: [recommendedById], references: [id])
+  recommendedAt   DateTime?
+  approvedById    String?
+  approvedBy      User?         @relation("ReceiptApproved", fields: [approvedById], references: [id])
+  approvedAt      DateTime?
+  reversedById    String?
+  reversedBy      User?         @relation("ReceiptReversed", fields: [reversedById], references: [id])
+  reversedAt      DateTime?
+  reversalDate    DateTime?     @db.Date
+  reversalReason  String?
+  updatedAt       DateTime      @updatedAt
+  lines           ReceiptLine[]
+
+  purchaseOrderId String?
+  purchaseOrder   PurchaseOrder?          @relation(fields: [purchaseOrderId], references: [id])
+  source          ReceiptSource           @default(PURCHASE)
+  supplierName    String?
+  billNo          String?
+  billDate        DateTime?               @db.Date
+  receivedDate    DateTime                @db.Date
+  otherCost       Decimal                 @default(0) @db.Decimal(14, 2)
+  vatApplicable   Boolean                 @default(true)
+  vatRate         Decimal                 @default(13) @db.Decimal(5, 2)
+  /// office policy frozen at approval
+  vatInCost       Boolean?
+  payments        PaymentRecommendation[]
+
+  @@unique([officeId, fyId, no])
+  @@index([officeId, itemType, status])
+}
+
+model ReceiptLine {
+  id    String  @id @default(cuid())
+  docId String
+  doc   Receipt @relation(fields: [docId], references: [id], onDelete: Cascade)
+  sn    Int
+
+  itemId  String
+  item    Item    @relation(fields: [itemId], references: [id])
+  spec    String?
+  qty     Decimal @db.Decimal(14, 3)
+  remarks String?
+
+  model        String?
+  idNos        String?
+  manufacturer String?
+  lifeYears    Int?
+  condition    AssetCondition @default(WORKING)
+  rate         Decimal        @db.Decimal(14, 2)
+  amount       Decimal        @db.Decimal(14, 2)
+  /// परल मूल्य (VAT + other cost share), set at approval
+  costRate     Decimal?       @db.Decimal(14, 4)
+  costAmount   Decimal?       @db.Decimal(14, 2)
+  lots         StockLot[]
+  units        AssetUnit[]
+}
+
+/// खर्च निकासा फाराम (४०४) — consumables only
+model Issue {
+  id              String      @id @default(cuid())
+  officeId        String
+  office          Office      @relation(fields: [officeId], references: [id])
+  fyId            String
+  fy              FiscalYear  @relation(fields: [fyId], references: [id])
+  itemType        ItemType
+  no              Int
+  date            DateTime    @db.Date
+  status          DocStatus   @default(DRAFT)
+  remarks         String?
+  preparedById    String
+  preparedBy      User        @relation("IssuePrepared", fields: [preparedById], references: [id])
+  preparedAt      DateTime    @default(now())
+  recommendedById String?
+  recommendedBy   User?       @relation("IssueRecommended", fields: [recommendedById], references: [id])
+  recommendedAt   DateTime?
+  approvedById    String?
+  approvedBy      User?       @relation("IssueApproved", fields: [approvedById], references: [id])
+  approvedAt      DateTime?
+  reversedById    String?
+  reversedBy      User?       @relation("IssueReversed", fields: [reversedById], references: [id])
+  reversedAt      DateTime?
+  reversalDate    DateTime?   @db.Date
+  reversalReason  String?
+  updatedAt       DateTime    @updatedAt
+  lines           IssueLine[]
+
+  requisitionId String
+  requisition   Requisition @relation(fields: [requisitionId], references: [id])
+  receiverName  String?
+  department    String?
+
+  @@unique([officeId, fyId, no])
+  @@index([officeId, itemType, status])
+}
+
+model IssueLine {
+  id    String @id @default(cuid())
+  docId String
+  doc   Issue  @relation(fields: [docId], references: [id], onDelete: Cascade)
+  sn    Int
+
+  itemId  String
+  item    Item    @relation(fields: [itemId], references: [id])
+  spec    String?
+  qty     Decimal @db.Decimal(14, 3)
+  remarks String?
+}
+
+/// हस्तान्तरण फाराम (४०६)
+model Transfer {
+  id              String         @id @default(cuid())
+  officeId        String
+  office          Office         @relation(fields: [officeId], references: [id])
+  fyId            String
+  fy              FiscalYear     @relation(fields: [fyId], references: [id])
+  itemType        ItemType
+  no              Int
+  date            DateTime       @db.Date
+  status          DocStatus      @default(DRAFT)
+  remarks         String?
+  preparedById    String
+  preparedBy      User           @relation("TransferPrepared", fields: [preparedById], references: [id])
+  preparedAt      DateTime       @default(now())
+  recommendedById String?
+  recommendedBy   User?          @relation("TransferRecommended", fields: [recommendedById], references: [id])
+  recommendedAt   DateTime?
+  approvedById    String?
+  approvedBy      User?          @relation("TransferApproved", fields: [approvedById], references: [id])
+  approvedAt      DateTime?
+  reversedById    String?
+  reversedBy      User?          @relation("TransferReversed", fields: [reversedById], references: [id])
+  reversedAt      DateTime?
+  reversalDate    DateTime?      @db.Date
+  reversalReason  String?
+  updatedAt       DateTime       @updatedAt
+  lines           TransferLine[]
+
+  toOffice     String
+  decisionNo   String
+  decisionDate DateTime @db.Date
+
+  @@unique([officeId, fyId, no])
+  @@index([officeId, itemType, status])
+}
+
+model TransferLine {
+  id    String   @id @default(cuid())
+  docId String
+  doc   Transfer @relation(fields: [docId], references: [id], onDelete: Cascade)
+  sn    Int
+
+  itemId  String
+  item    Item    @relation(fields: [itemId], references: [id])
+  spec    String?
+  qty     Decimal @db.Decimal(14, 3)
+  remarks String?
+
+  assetUnitId String?
+  assetUnit   AssetUnit? @relation(fields: [assetUnitId], references: [id])
+}
+
+/// निसर्ग — लिलाम बिक्री / मिनाहा
+model Disposal {
+  id              String         @id @default(cuid())
+  officeId        String
+  office          Office         @relation(fields: [officeId], references: [id])
+  fyId            String
+  fy              FiscalYear     @relation(fields: [fyId], references: [id])
+  itemType        ItemType
+  no              Int
+  date            DateTime       @db.Date
+  status          DocStatus      @default(DRAFT)
+  remarks         String?
+  preparedById    String
+  preparedBy      User           @relation("DisposalPrepared", fields: [preparedById], references: [id])
+  preparedAt      DateTime       @default(now())
+  recommendedById String?
+  recommendedBy   User?          @relation("DisposalRecommended", fields: [recommendedById], references: [id])
+  recommendedAt   DateTime?
+  approvedById    String?
+  approvedBy      User?          @relation("DisposalApproved", fields: [approvedById], references: [id])
+  approvedAt      DateTime?
+  reversedById    String?
+  reversedBy      User?          @relation("DisposalReversed", fields: [reversedById], references: [id])
+  reversedAt      DateTime?
+  reversalDate    DateTime?      @db.Date
+  reversalReason  String?
+  updatedAt       DateTime       @updatedAt
+  lines           DisposalLine[]
+
+  method       DisposalMethod
+  decisionNo   String
+  decisionDate DateTime       @db.Date
+  buyer        String?
+
+  @@unique([officeId, fyId, no])
+  @@index([officeId, itemType, status])
+}
+
+model DisposalLine {
+  id    String   @id @default(cuid())
+  docId String
+  doc   Disposal @relation(fields: [docId], references: [id], onDelete: Cascade)
+  sn    Int
+
+  itemId  String
+  item    Item    @relation(fields: [itemId], references: [id])
+  spec    String?
+  qty     Decimal @db.Decimal(14, 3)
+  remarks String?
+
+  assetUnitId String
+  assetUnit   AssetUnit @relation(fields: [assetUnitId], references: [id])
+  saleAmount  Decimal?  @db.Decimal(14, 2)
+}
+
+/// भुक्तानी कारोबारको सिफारिस पत्र (२०२) — does not touch the stock ledger
+model PaymentRecommendation {
+  id              String                      @id @default(cuid())
+  officeId        String
+  office          Office                      @relation(fields: [officeId], references: [id])
+  fyId            String
+  fy              FiscalYear                  @relation(fields: [fyId], references: [id])
+  itemType        ItemType
+  no              Int
+  date            DateTime                    @db.Date
+  status          DocStatus                   @default(DRAFT)
+  remarks         String?
+  preparedById    String
+  preparedBy      User                        @relation("PaymentRecommendationPrepared", fields: [preparedById], references: [id])
+  preparedAt      DateTime                    @default(now())
+  recommendedById String?
+  recommendedBy   User?                       @relation("PaymentRecommendationRecommended", fields: [recommendedById], references: [id])
+  recommendedAt   DateTime?
+  approvedById    String?
+  approvedBy      User?                       @relation("PaymentRecommendationApproved", fields: [approvedById], references: [id])
+  approvedAt      DateTime?
+  reversedById    String?
+  reversedBy      User?                       @relation("PaymentRecommendationReversed", fields: [reversedById], references: [id])
+  reversedAt      DateTime?
+  reversalDate    DateTime?                   @db.Date
+  reversalReason  String?
+  updatedAt       DateTime                    @updatedAt
+  lines           PaymentRecommendationLine[]
+
+  receiptId     String
+  receipt       Receipt @relation(fields: [receiptId], references: [id])
+  department    String?
+  budgetSubhead String?
+  expenseHead   String?
+  activityNo    String?
+  componentNo   String?
+
+  @@unique([officeId, fyId, no])
+  @@index([officeId, itemType, status])
+}
+
+model PaymentRecommendationLine {
+  id    String                @id @default(cuid())
+  docId String
+  doc   PaymentRecommendation @relation(fields: [docId], references: [id], onDelete: Cascade)
+  sn    Int
+
+  description   String
+  documents     String?
+  amount        Decimal   @db.Decimal(14, 2)
+  decisionMaker String?
+  decisionDate  DateTime? @db.Date
+}
+
+/// One physical खप्ने unit with its own पहिचान नं.
+model AssetUnit {
+  id              String            @id @default(cuid())
+  officeId        String
+  office          Office            @relation(fields: [officeId], references: [id])
+  itemId          String
+  item            Item              @relation(fields: [itemId], references: [id])
+  receiptLineId   String
+  receiptLine     ReceiptLine       @relation(fields: [receiptLineId], references: [id])
+  idNo            String
+  spec            String?
+  model           String?
+  manufacturer    String?
+  lifeYears       Int?
+  source          ReceiptSource
+  cost            Decimal           @db.Decimal(14, 2)
+  receivedDate    DateTime          @db.Date
+  /// ledger date of the दाखिला; the unit cannot leave before it
+  postedDate      DateTime          @db.Date
+  holder          String?
+  department      String?
+  location        String?
+  condition       AssetCondition    @default(WORKING)
+  status          AssetStatus       @default(ACTIVE)
+  assignments     AssetAssignment[]
+  transferLines   TransferLine[]
+  disposalLines   DisposalLine[]
+  inspectionLines InspectionLine[]
+
+  @@index([officeId, idNo])
+  @@index([officeId, itemId, status])
+}
+
+/// Custody history (जिम्मा) of a unit; ownership stays with the office
+model AssetAssignment {
+  id            String         @id @default(cuid())
+  assetUnitId   String
+  assetUnit     AssetUnit      @relation(fields: [assetUnitId], references: [id])
+  requisitionId String?
+  requisition   Requisition?   @relation(fields: [requisitionId], references: [id])
+  date          DateTime       @db.Date
+  holder        String?
+  department    String?
+  location      String?
+  condition     AssetCondition
+  remarks       String?
+  userId        String
+  user          User           @relation(fields: [userId], references: [id])
+  createdAt     DateTime       @default(now())
+}
+
+/// FIFO layers for consumables
+model StockLot {
+  id              String        @id @default(cuid())
+  seq             Int           @default(autoincrement())
+  officeId        String
+  office          Office        @relation(fields: [officeId], references: [id])
+  itemId          String
+  item            Item          @relation(fields: [itemId], references: [id])
+  receiptLineId   String
+  receiptLine     ReceiptLine   @relation(fields: [receiptLineId], references: [id])
+  date            DateTime      @db.Date
+  qtyIn           Decimal       @db.Decimal(14, 3)
+  qtyRemaining    Decimal       @db.Decimal(14, 3)
+  rate            Decimal       @db.Decimal(14, 4)
+  amountIn        Decimal       @db.Decimal(14, 2)
+  amountRemaining Decimal       @db.Decimal(14, 2)
+  entries         LedgerEntry[]
+
+  @@index([itemId, date, seq])
+}
+
+/// The ledger. Rows are written only by src/lib/services/posting.ts
+model LedgerEntry {
+  id            String         @id @default(cuid())
+  seq           Int            @default(autoincrement())
+  officeId      String
+  office        Office         @relation(fields: [officeId], references: [id])
+  fyId          String
+  fy            FiscalYear     @relation(fields: [fyId], references: [id])
+  itemId        String
+  item          Item           @relation(fields: [itemId], references: [id])
+  date          DateTime       @db.Date
+  source        LedgerSource
+  /// id of the source document; null only for the year-end carry-forward row
+  sourceId      String?
+  sourceNo      Int?
+  lineId        String?
+  lotId         String?
+  lot           StockLot?      @relation(fields: [lotId], references: [id])
+  isReversal    Boolean        @default(false)
+  reversalOfId  String?        @unique
+  reversalOf    LedgerEntry?   @relation("Reversal", fields: [reversalOfId], references: [id])
+  reversal      LedgerEntry?   @relation("Reversal")
+  isOpening     Boolean        @default(false)
+  inQty         Decimal        @default(0) @db.Decimal(14, 3)
+  inRate        Decimal        @default(0) @db.Decimal(14, 4)
+  inAmount      Decimal        @default(0) @db.Decimal(14, 2)
+  outQty        Decimal        @default(0) @db.Decimal(14, 3)
+  outRate       Decimal        @default(0) @db.Decimal(14, 4)
+  outAmount     Decimal        @default(0) @db.Decimal(14, 2)
+  balanceQty    Decimal        @default(0) @db.Decimal(14, 3)
+  balanceRate   Decimal        @default(0) @db.Decimal(14, 4)
+  balanceAmount Decimal        @default(0) @db.Decimal(14, 2)
+  spec          String?
+  model         String?
+  idNos         String?
+  manufacturer  String?
+  lifeYears     Int?
+  receiptSource ReceiptSource?
+  party         String?
+  remarks       String?
+  createdAt     DateTime       @default(now())
+
+  @@index([itemId, fyId, date, seq])
+  @@index([source, sourceId])
+}
+
+model Approval {
+  id       String   @id @default(cuid())
+  officeId String
+  office   Office   @relation(fields: [officeId], references: [id])
+  docType  DocType
+  docId    String
+  action   String
+  note     String?
+  userId   String
+  user     User     @relation(fields: [userId], references: [id])
+  at       DateTime @default(now())
+
+  @@index([docType, docId])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  officeId  String
+  office    Office   @relation(fields: [officeId], references: [id])
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String
+  entity    String
+  entityId  String?
+  entityNo  String?
+  oldValues Json?
+  newValues Json?
+  at        DateTime @default(now())
+
+  @@index([officeId, at])
+}
+
+model DocumentCounter {
+  officeId String
+  office   Office     @relation(fields: [officeId], references: [id])
+  fyId     String
+  fy       FiscalYear @relation(fields: [fyId], references: [id])
+  formType DocType
+  lastNo   Int        @default(0)
+
+  @@id([officeId, fyId, formType])
+}
+
+/// जिन्सी निरीक्षण
+model Inspection {
+  id          String           @id @default(cuid())
+  officeId    String
+  office      Office           @relation(fields: [officeId], references: [id])
+  fyId        String
+  fy          FiscalYear       @relation(fields: [fyId], references: [id])
+  itemType    ItemType
+  date        DateTime         @db.Date
+  finalizedAt DateTime?
+  createdById String
+  createdBy   User             @relation(fields: [createdById], references: [id])
+  createdAt   DateTime         @default(now())
+  lines       InspectionLine[]
+}
+
+model InspectionLine {
+  id            String          @id @default(cuid())
+  inspectionId  String
+  inspection    Inspection      @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  sn            Int
+  itemId        String
+  item          Item            @relation(fields: [itemId], references: [id])
+  assetUnitId   String?
+  assetUnit     AssetUnit?      @relation(fields: [assetUnitId], references: [id])
+  ledgerQty     Decimal         @db.Decimal(14, 3)
+  ledgerAmount  Decimal         @db.Decimal(14, 2)
+  countedQty    Decimal?        @db.Decimal(14, 3)
+  condition     AssetCondition?
+  remarks       String?
+  /// set while the asset is in the recycle bin, so the report still shows its number
+  removedUnitId String?
+  removedUnitNo String?
+}
+
+/// Recycle bin: one batch per delete. Written only by src/lib/services/recycle.ts
+model RecycleBatch {
+  id          String          @id @default(cuid())
+  officeId    String
+  office      Office          @relation(fields: [officeId], references: [id])
+  all         Boolean         @default(false)
+  deletedById String
+  deletedBy   User            @relation(fields: [deletedById], references: [id])
+  deletedAt   DateTime        @default(now())
+  /// costing method at the time; stock cannot be put back under a different one
+  issueMethod IssueMethod
+  /// document counters before a "delete all", as { formType: lastNo }
+  counters    Json?
+  records     RecycleRecord[]
+  rows        RecycleRow[]
+
+  @@index([officeId, deletedAt])
+}
+
+/// What the bin page lists. Records with the same group are restored together.
+model RecycleRecord {
+  docId       String       @id
+  batchId     String
+  batch       RecycleBatch @relation(fields: [batchId], references: [id])
+  group       Int
+  /// a DocType, or INSPECTION
+  type        String
+  itemType    ItemType
+  fyId        String
+  fy          FiscalYear   @relation(fields: [fyId], references: [id])
+  no          Int?
+  date        DateTime     @db.Date
+  status      String
+  description String
+  amount      Decimal?     @db.Decimal(16, 2)
+
+  @@index([batchId, group])
+}
+
+/// Exact copy of one database row (to_jsonb). A migration that adds a required column to a
+/// copied table must fill it in here too, or older batches cannot be restored.
+model RecycleRow {
+  id        BigInt       @id @default(autoincrement())
+  batchId   String
+  batch     RecycleBatch @relation(fields: [batchId], references: [id])
+  docId     String
+  tableName String
+  rowId     String
+  data      Json
+
+  @@index([tableName, rowId])
+  @@index([batchId, tableName, docId])
+}
