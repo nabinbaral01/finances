@@ -11,6 +11,7 @@ import { DOCS } from "../docs/config";
 import { SCHEMAS } from "../docs/schemas";
 import { D, docTotals, insufficient, money, sum } from "../ledger/math";
 import { postReceipt, postStockOut, postUnitsOut, reversePosting } from "./posting";
+import { releaseBudget, reserveBudget, sendPaymentRequest, withdrawPaymentRequest } from "../lekha";
 
 export type Actor = { id: string; role: Role; officeId: string; name?: string | null };
 const LIVE = { notIn: ["CANCELLED", "REVERSED"] as ("CANCELLED" | "REVERSED")[] };
@@ -258,7 +259,7 @@ export async function runAction(user: Actor, type: DocType, id: string, action: 
       case "recommend":
         return step(tx, user, type, doc, "RECOMMEND", { status: "RECOMMENDED", recommendedById: user.id, recommendedAt: now }, note);
       case "finance":
-        must(doc.budgetSubhead && doc.expenseHead, "बजेट उपशीर्षक नं. र खर्च शीर्षक नं. नभरी बजेट पुष्टि गर्न मिल्दैन। कागजात फिर्ता पठाउनुहोस्।");
+        must(doc.lekhaFundId && doc.budgetSubhead && doc.expenseHead, "कोष, बजेट उपशीर्षक नं. र खर्च शीर्षक नं. नभरी बजेट पुष्टि गर्न मिल्दैन। कागजात फिर्ता पठाउनुहोस्।");
         return step(tx, user, type, doc, "BUDGET_CONFIRM", { financeById: user.id, financeAt: now }, note);
       case "return": {
         must(note, "फिर्ता पठाउनुको कारण लेख्नुहोस्।");
@@ -280,6 +281,9 @@ export async function runAction(user: Actor, type: DocType, id: string, action: 
         if (type === "ISSUE") await postStockOut(ctx, doc, "ISSUE", doc.receiverName);
         if (type === "TRANSFER") await (doc.itemType === "CONSUMABLE" ? postStockOut : postUnitsOut)(ctx, doc, "TRANSFER", doc.toOffice);
         if (type === "DISPOSAL") await postUnitsOut(ctx, doc, "DISPOSAL", DOCS.DISPOSAL.party(doc));
+        // Lekha: the order holds its budget (रोक्का); the सिफारिस goes to the accountant. No money moves here.
+        if (type === "PURCHASE_ORDER") await reserveBudget(tx, user, doc);
+        if (type === "PAYMENT") await sendPaymentRequest(tx, user, doc);
         return step(tx, user, type, doc, "APPROVE", { status: "APPROVED", approvedById: user.id, approvedAt: now }, note);
       }
       case "reverse": {
@@ -291,6 +295,8 @@ export async function runAction(user: Actor, type: DocType, id: string, action: 
         await refuseIfUsed(tx, type, id);
         const source = POSTS[type];
         if (source) await reversePosting({ tx, office, fyId: fy.id }, doc, source, date, note);
+        if (type === "PURCHASE_ORDER") await releaseBudget(tx, doc.id, user.name ?? "", `खरिद आदेश उल्टो प्रविष्टि: ${note}`);
+        if (type === "PAYMENT") await withdrawPaymentRequest(tx, doc.id);
         return step(tx, user, type, doc, "REVERSE", { status: "REVERSED", reversedById: user.id, reversedAt: now, reversalDate: date, reversalReason: note }, note);
       }
     }

@@ -132,7 +132,8 @@ export class VouchersController {
 
   @Get('funds/:fundId/budget-position')
   budget(@CurrentActor() a: Actor, @Param('fundId', ParseUUIDPipe) fundId: string, @Query() q: unknown) {
-    return this.svc.budgetPosition(a, fundId, parse(fyQuery, q).fy);
+    const p = parse(fyQuery.extend({ voucher: z.string().uuid().optional() }), q);
+    return this.svc.budgetPosition(a, fundId, p.fy, p.voucher);
   }
 
   @Get('funds/:fundId/advances')

@@ -10,7 +10,7 @@ import { listAdvances, settledOf } from './advances';
 import { AuditService } from '../audit/audit.service';
 import { AppError, Conflict, Forbidden, NotFound } from '../common/errors';
 import type { Actor } from '../common/actor';
-import { accountBalance, allocations, expenseByStatus, netByAccount, openings, voucherHeads } from './ledger';
+import { accountBalance, allocations, expenseByStatus, netByAccount, openings, reservedByAccount, voucherHeads } from './ledger';
 import { adDate, findFiscalYear, assertPeriodOpen } from '../master/fiscal';
 
 export interface SourceCols {
@@ -395,10 +395,13 @@ export class VouchersService {
     for (const l of v.lines) if (l.accountKind === 'EXPENSE') thisNet.set(l.accountId, (thisNet.get(l.accountId) ?? 0n) + (l.side === 'DR' ? l.amount : -l.amount));
     const alloc = await allocations(tx, v.fiscalYearId, v.fundId);
     const spent = await expenseByStatus(tx, v.fiscalYearId, v.fundId, ['APPROVED'], v.id);
+    // बजेट रोक्का of approved जिन्सी खरिद आदेश is not free to spend. A voucher made from that order's
+    // payment request uses its own रोक्का, so that part is counted once (as this voucher), not twice.
+    const held = await reservedByAccount(tx, v.fiscalYearId, v.fundId, { id: v.id, net: thisNet });
     const out: { accountId: string; available: bigint; needed: bigint }[] = [];
     for (const [acc, need] of thisNet) {
       if (need <= 0n) continue;
-      const available = (alloc.get(acc) ?? 0n) - (spent.get(acc) ?? 0n);
+      const available = (alloc.get(acc) ?? 0n) - (spent.get(acc) ?? 0n) - (held.get(acc) ?? 0n);
       if (need > available) out.push({ accountId: acc, available, needed: need });
     }
     return out;
@@ -446,8 +449,15 @@ export class VouchersService {
     };
   }
 
-  async create(actor: Actor, fundId: string, input: VoucherInput) {
+  /** With paymentRequestId: made from a भुक्तानी सिफारिस of Jinsi Khata; at most one live voucher per request. */
+  async create(actor: Actor, fundId: string, input: VoucherInput, link?: { paymentRequestId: string }) {
     return this.prisma.$transaction(async (tx) => {
+      if (link) {
+        const [req] = await tx.$queryRaw<{ status: string }[]>`SELECT "status" FROM "PaymentRequest" WHERE "id" = ${link.paymentRequestId} AND "orgId" = ${actor.orgId} FOR UPDATE`;
+        if (!req) throw NotFound();
+        if (req.status !== 'PENDING') throw Conflict('PAYMENT_REQUEST_WITHDRAWN');
+        if (await tx.voucher.count({ where: { paymentRequestId: link.paymentRequestId, status: { not: 'CANCELLED' } } })) throw Conflict('PAYMENT_REQUEST_HAS_VOUCHER');
+      }
       const c = await this.compose(tx, actor.orgId, fundId, input);
       const v = await tx.voucher.create({
         data: {
@@ -466,6 +476,7 @@ export class VouchersService {
           contingencyBp: c.contingencyBp,
           ...c.advance,
           preparedById: actor.userId,
+          paymentRequestId: link?.paymentRequestId ?? null,
           lines: { createMany: { data: c.lines } },
           payees: { createMany: { data: c.payees } },
         },
@@ -854,17 +865,27 @@ export class VouchersService {
     return listAdvances(this.prisma, actor.orgId, fundId, fiscalYearId);
   }
 
-  async budgetPosition(actor: Actor, fundId: string, fiscalYearId: string) {
+  /**
+   * Per head: allocated, spent (approved), pending (drafts), reserved (बजेट रोक्का of approved जिन्सी खरिद आदेश) and
+   * remaining = allocated − spent − reserved. With voucherId (the voucher being edited), that voucher's own रोक्का is
+   * reduced by what it spends, the same as when it is approved, so it is not counted twice.
+   */
+  async budgetPosition(actor: Actor, fundId: string, fiscalYearId: string, voucherId?: string) {
     const fund = await this.fundOf(this.prisma, actor.orgId, fundId);
     const heads = await this.prisma.ledgerAccount.findMany({ where: { orgId: actor.orgId, kind: 'EXPENSE', nature: fund.nature, active: true, OR: [{ source: null }, { source: fund.source }] }, orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }] });
     const alloc = await allocations(this.prisma, fiscalYearId, fundId);
     const spent = await netByAccount(this.prisma, fiscalYearId, fundId, { kinds: ['EXPENSE'] });
     const pending = await expenseByStatus(this.prisma, fiscalYearId, fundId, ['SUBMITTED', 'DRAFT']);
+    const self = voucherId ? await this.prisma.voucher.findFirst({ where: { id: voucherId, orgId: actor.orgId }, include: { lines: true } }) : null;
+    const own = new Map<string, bigint>();
+    if (self && self.status !== 'APPROVED') for (const l of self.lines) if (l.accountKind === 'EXPENSE') own.set(l.accountId, (own.get(l.accountId) ?? 0n) + (l.side === 'DR' ? l.amount : -l.amount));
+    const held = await reservedByAccount(this.prisma, fiscalYearId, fundId, self && self.status !== 'APPROVED' ? { id: self.id, net: own } : undefined);
     return heads.map((h) => {
       const a = alloc.get(h.id) ?? 0n;
       const s = spent.get(h.id) ?? 0n;
       const p = pending.get(h.id) ?? 0n;
-      return { ...this.accountView(h), allocated: a, spent: s, pending: p, remaining: a - s };
+      const r = held.get(h.id) ?? 0n;
+      return { ...this.accountView(h), allocated: a, spent: s, pending: p, reserved: r, remaining: a - s - r };
     });
   }
 }

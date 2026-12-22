@@ -14,6 +14,9 @@ const { fyRange, fyStartYearOf, todayIso, dateOf, isoOf } = await import("@/lib/
 const YEAR = fyStartYearOf(todayIso()) - 1;
 const start = fyRange(YEAR).start;
 const day = (n: number) => isoOf(new Date(+dateOf(start) + n * 86400000));
+// Lekha budget for the test year: orders hold it, सिफारिस go to Lekha (tests/integration/lekha-budget.ts).
+const { lekhaTestBudget } = await import("./lekha-budget");
+const B = (await lekhaTestBudget(db, YEAR)).fields;
 
 type Env = Awaited<ReturnType<typeof setup>>;
 async function setup(issueMethod: IssueMethod = "FIFO") {
@@ -150,7 +153,7 @@ describe("workflow", () => {
     await runAction(a, "REQUISITION", req, "store", { decision: "BUY" });
     await runAction(a, "REQUISITION", req, "recommend");
     await runAction(a, "REQUISITION", req, "approve");
-    const po = await saveDocument(a, "PURCHASE_ORDER", "CONSUMABLE", null, { date: day(1), supplierName: "क फर्म", vatApplicable: false, budgetSubhead: "1", expenseHead: "2", lines: pen(5, { rate: 10 }) });
+    const po = await saveDocument(a, "PURCHASE_ORDER", "CONSUMABLE", null, { date: day(1), supplierName: "क फर्म", vatApplicable: false, ...B, lines: pen(5, { rate: 10 }) });
     for (const s of ["recommend", "finance", "approve"] as const) await runAction(a, "PURCHASE_ORDER", po, s);
     const rcInput = { date: day(2), receivedDate: day(2), source: "PURCHASE", vatApplicable: false, lines: pen(5, { rate: 10 }) };
     const rc = await saveDocument(e.u.store, "RECEIPT", "CONSUMABLE", null, rcInput);
@@ -170,7 +173,7 @@ describe("workflow", () => {
     await expect(runAction(other.u.rec, "REQUISITION", id, "recommend")).rejects.toThrow(/भेटिएन/);
   });
   it("needs budget confirmation, and limits receipts and payments to the order", async () => {
-    const po = await saveDocument(e.u.store, "PURCHASE_ORDER", "CONSUMABLE", null, { date: day(1), supplierName: "क फर्म", vatApplicable: true, budgetSubhead: "1", expenseHead: "2", lines: [{ itemId: e.pen.id, qty: 10, rate: 100 }] });
+    const po = await saveDocument(e.u.store, "PURCHASE_ORDER", "CONSUMABLE", null, { date: day(1), supplierName: "क फर्म", vatApplicable: true, ...B, lines: [{ itemId: e.pen.id, qty: 10, rate: 100 }] });
     await runAction(e.u.rec, "PURCHASE_ORDER", po, "recommend");
     await expect(runAction(e.u.app, "PURCHASE_ORDER", po, "approve")).rejects.toThrow(/बजेट/);
     await runAction(e.u.fin, "PURCHASE_ORDER", po, "finance");

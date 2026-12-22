@@ -14,6 +14,7 @@ import { docBySlug, DOCS, isKind, KIND_TYPE } from "@/lib/docs/config";
 import { L } from "@/lib/i18n";
 import { allowedActions, docInclude, receiptTotals, remainingQty } from "@/lib/services/documents";
 import { D, sum } from "@/lib/ledger/math";
+import { lekhaDocStatus } from "@/lib/lekha";
 
 const STEP: Record<string, string> = { STORE_CHECK: "मौज्दात जाँच", RECOMMEND: "सिफारिस", BUDGET_CONFIRM: "बजेट पुष्टि", APPROVE: "स्वीकृत", RETURN: "फिर्ता", CANCEL: "रद्द", REVERSE: "उल्टो प्रविष्टि" };
 
@@ -59,6 +60,8 @@ export default async function DocPage({ params }: { params: Promise<{ kind: stri
     ? await Promise.all(doc.lines.map(async (l: any) => ({ name: l.item.name, unit: l.item.unit, ask: l.qty, have: kind === "kharcha"
         ? D((await db.stockLot.aggregate({ where: { itemId: l.itemId }, _sum: { qtyRemaining: true } }))._sum.qtyRemaining)
         : D(await db.assetUnit.count({ where: { itemId: l.itemId, status: "ACTIVE", holder: null } })) }))) : [];
+  // Lekha: fund and बजेट रोक्का of an order, and where the accountant's payment of a सिफारिस stands (never the bank).
+  const lekha = (type === "PURCHASE_ORDER" || type === "PAYMENT") && user.role !== "REQUESTER" ? await lekhaDocStatus(type, doc) : null;
   const late = type === "RECEIPT" ? daysBetween(isoOf(doc.receivedDate), isoOf(doc.date)) : 0;
   const waiting = doc.status === "DRAFT" && type === "REQUISITION" && !doc.storeDecision ? "स्टोरकिपरको मौज्दात जाँच र सिफारिस बाँकी छ।" : doc.status === "DRAFT" ? "सिफारिस बाँकी छ।"
     : doc.status === "RECOMMENDED" ? (type === "PURCHASE_ORDER" && !doc.financeById ? "आर्थिक प्रशासन शाखाको बजेट पुष्टि बाँकी छ।" : type === "REQUISITION" && !doc.storeDecision ? "स्टोरकिपरको मौज्दात जाँच बाँकी छ।" : "स्वीकृति बाँकी छ।") : null;
@@ -74,6 +77,9 @@ export default async function DocPage({ params }: { params: Promise<{ kind: stri
         {next.map(([h, l], i) => <Button key={h} asChild variant={i ? "outline" : "default"}><Link href={h}>{l}</Link></Button>)}
       </PageHead>
       {waiting && <Alert>{waiting}</Alert>}
+      {lekha && (lekha.fund || lekha.reserved || lekha.payment) && <Alert tone="blue">
+        <span className="font-medium">लेखा: </span>{[lekha.fund && `कोष ${lekha.fund}`, lekha.reserved && `बजेट रोक्का ${fmt.money(lekha.reserved)}${lekha.open ? (D(lekha.used ?? 0).gt(0) ? ` (भुक्तानी भएको ${fmt.money(lekha.used!)})` : "") : " (फुकुवा भएको)"}`, lekha.payment].filter(Boolean).join(" · ")}
+      </Alert>}
       {doc.status === "REVERSED" && <Alert tone="red">{fmt.date(doc.reversalDate)} मा {doc.reversedBy?.name} ले उल्टो प्रविष्टि गरेको। कारण: {doc.reversalReason}</Alert>}
       {late > 7 && <Alert>सामान प्राप्त भएको {fmt.n(late)} दिनपछि दाखिला गरिएको छ (सीमा: {fmt.n(7)} दिन)।</Alert>}
       {stock.length > 0 && <Alert tone="blue"><p className="font-medium">हालको मौज्दात</p><ul>{stock.map((s, i) => <li key={i}>{s.name}: माग {fmt.qty(s.ask)}, मौज्दात {fmt.qty(s.have)} {s.unit}{s.have.lt(D(s.ask)) && " — अपुग"}</li>)}</ul></Alert>}

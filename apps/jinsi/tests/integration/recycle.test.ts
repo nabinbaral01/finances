@@ -14,6 +14,9 @@ const { fyRange, fyStartYearOf, todayIso, dateOf, isoOf } = await import("@/lib/
 const YEAR = fyStartYearOf(todayIso()) - 1, start = fyRange(YEAR).start, PW = "correct horse battery";
 const day = (n: number) => isoOf(new Date(+dateOf(start) + n * 86400000));
 const hash = await bcrypt.hash(PW, 4);
+// Lekha budget for the test year: orders hold it, सिफारिस go to Lekha (tests/integration/lekha-budget.ts).
+const { lekhaTestBudget } = await import("./lekha-budget");
+const B = (await lekhaTestBudget(db, YEAR)).fields;
 
 async function setup(issueMethod: IssueMethod = "FIFO") {
   const tag = Math.random().toString(36).slice(2, 10);
@@ -34,8 +37,8 @@ async function setup(issueMethod: IssueMethod = "FIFO") {
   const receive = (n: number, it: typeof pen, qty: number, rate: number, extra: any = {}) => doc("RECEIPT", it.type, { date: day(n), receivedDate: day(n), source: "PURCHASE", vatApplicable: false, lines: [{ itemId: it.id, qty, rate }], ...extra });
   const ask = (n: number, it: typeof pen, qty: number, upTo?: "draft") => doc("REQUISITION", it.type, { date: day(n), purpose: "काम", lines: [{ itemId: it.id, qty }] }, upTo);
   const issue = async (n: number, it: typeof pen, qty: number, requisitionId?: string) => doc("ISSUE", "CONSUMABLE", { date: day(n), receiverName: "राम", requisitionId: requisitionId ?? (await ask(n, it, qty)), lines: [{ itemId: it.id, qty }] });
-  const order = (n: number, it: typeof pen, qty: number, requisitionId?: string) => doc("PURCHASE_ORDER", it.type, { date: day(n), requisitionId, supplierName: "क फर्म", vatApplicable: false, budgetSubhead: "1", expenseHead: "2", lines: [{ itemId: it.id, qty, rate: 33.33 }] });
-  const pay = (n: number, receiptId: string, amount: string, t: ItemType = "CONSUMABLE") => doc("PAYMENT", t, { date: day(n), receiptId, lines: [{ description: "भुक्तानी", amount }] });
+  const order = (n: number, it: typeof pen, qty: number, requisitionId?: string) => doc("PURCHASE_ORDER", it.type, { date: day(n), requisitionId, supplierName: "क फर्म", vatApplicable: false, ...B, lines: [{ itemId: it.id, qty, rate: 33.33 }] });
+  const pay = (n: number, receiptId: string, amount: string, t: ItemType = "CONSUMABLE") => doc("PAYMENT", t, { date: day(n), receiptId, ...B, lines: [{ description: "भुक्तानी", amount }] });
   /** every business row of the office, as PostgreSQL text */
   const dump = async () => {
     const own = ["Requisition", "PurchaseOrder", "Receipt", "Issue", "Transfer", "Disposal", "PaymentRecommendation", "StockLot", "AssetUnit", "LedgerEntry", "Inspection", "Item", "Supplier", "Approval", "DocumentCounter"];

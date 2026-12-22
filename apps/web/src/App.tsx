@@ -10,6 +10,7 @@ import CorrectVoucher from './pages/CorrectVoucher';
 import { VoucherList, VoucherView } from './pages/Vouchers';
 import { BudgetStatement, CashBook, ConsolidatedCashBook, FundDashboard, SourceCashBook, TdsPage } from './pages/Reports';
 import Admin, { AuditPage } from './pages/Admin';
+import JinsiLinkPage from './pages/JinsiLink';
 import IncomePage from './pages/Income';
 import SalaryPage from './pages/Salary';
 import { ReceiptsPayments } from './pages/ReceiptsPayments';
@@ -70,6 +71,7 @@ export default function App() {
           </>
         )}
         {(can.admin || user.role === 'AUDITOR') && <Route path="audit" element={<AuditPage />} />}
+        <Route path="jinsi-link" element={<JinsiLinkPage />} />
         {can.admin && <Route path="admin" element={<Admin />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

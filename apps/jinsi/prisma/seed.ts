@@ -1,15 +1,42 @@
 /**
  * Demo data: one office, a user per role, 15 items and one full cycle for each kind.
- * Refuses to run on a database that already has an office.
+ * Refuses to run on a database that already has an office. Needs the Lekha system seeded first (same database).
  */
 import bcrypt from "bcryptjs";
 import type { DocType, ItemType, Role } from "@prisma/client";
 import { db } from "../src/lib/db";
 import { createFy, assignUnits } from "../src/lib/services/admin";
 import { runAction, saveDocument } from "../src/lib/services/documents";
-import { dateOf, fyStartYearOf, isoOf, todayIso } from "../src/lib/dates";
+import { dateOf, fyRange, fyStartYearOf, isoOf, todayIso } from "../src/lib/dates";
 
 const PASSWORD = process.env.SEED_PASSWORD ?? "Jinsi@12345";
+
+/**
+ * Demo only: the Lekha system (same database, public schema) must have this fiscal year and budget for the
+ * demo orders to be approved (approval holds budget). Run Lekha's seed first. Adds what is missing, nothing else.
+ */
+async function lekhaDemoBudget(year: number) {
+  const [org] = await db.$queryRaw<{ id: string }[]>`SELECT "id" FROM public."Organization" ORDER BY "createdAt" LIMIT 1`;
+  if (!org) throw new Error("Seed the Lekha system first (npm run db:seed:demo -w @pa/server).");
+  const [admin] = await db.$queryRaw<{ id: string }[]>`SELECT "id" FROM public."User" WHERE "orgId" = ${org.id} AND "role" = 'SUPER_ADMIN' LIMIT 1`;
+  const r = fyRange(year);
+  const covering = () => db.$queryRaw<{ id: string }[]>`SELECT "id" FROM public."FiscalYear" WHERE "orgId" = ${org.id} AND "startAd" <= ${r.start}::date AND "endAd" >= ${r.end}::date`;
+  if (!(await covering()).length)
+    await db.$executeRaw`INSERT INTO public."FiscalYear" ("id", "orgId", "code", "startYear", "startBs", "endBs", "startAd", "endAd")
+      VALUES (gen_random_uuid()::text, ${org.id}, ${`${year}/${String((year + 1) % 100).padStart(2, "0")}`}, ${year}, ${`${year}.04.01`}, ${`${year + 1}.03.31`}, ${r.start}::date, ${r.end}::date)`;
+  const [fy] = await covering();
+  const fund = async (nature: string) => (await db.$queryRaw<{ id: string }[]>`SELECT "id" FROM public."Fund" WHERE "orgId" = ${org.id} AND "source" = 'INTERNAL' AND "nature"::text = ${nature}`)[0].id;
+  const recurrent = await fund("RECURRENT"), capital = await fund("CAPITAL");
+  for (const [fundId, code, act, rupees] of [[recurrent, "22311", "2", 500000n], [capital, "31122", "1", 1000000n]] as const) {
+    const [acc] = await db.$queryRaw<{ id: string }[]>`SELECT "id" FROM public."LedgerAccount" WHERE "orgId" = ${org.id} AND "kind" = 'EXPENSE' AND "code" = ${code} AND "activityNo" = ${act}`;
+    if (!acc) throw new Error(`Lekha has no expense head ${code}/${act}`);
+    const [{ have }] = await db.$queryRaw<{ have: bigint }[]>`SELECT COALESCE(SUM("amount"), 0)::bigint AS "have" FROM public."BudgetEntry" WHERE "fiscalYearId" = ${fy.id} AND "fundId" = ${fundId} AND "accountId" = ${acc.id}`;
+    if (have < rupees * 100n)
+      await db.$executeRaw`INSERT INTO public."BudgetEntry" ("id", "fiscalYearId", "fundId", "accountId", "type", "amount", "note", "createdById")
+        VALUES (gen_random_uuid()::text, ${fy.id}, ${fundId}, ${acc.id}, 'APPROPRIATION'::public."BudgetEntryType", ${rupees * 100n - have}, 'जिन्सी डेमो विनियोजन', ${admin?.id ?? "seed"})`;
+  }
+  return { recurrent, capital };
+}
 
 async function main() {
   if (await db.office.count()) throw new Error("Database already has data; the demo seed was not applied.");
@@ -54,7 +81,10 @@ async function main() {
     return d;
   }
   const L = (code: string, qty: number, rate?: number, more: object = {}) => ({ itemId: id[code], spec: items.find((i) => i[0] === code)?.[4] || null, qty, ...(rate == null ? {} : { rate }), ...more });
-  const budget = { budgetSubhead: "८०१०१००११०१", expenseHead: "२२३११", activityNo: "११.३.१०.१" };
+  // Budget from the Lekha system: मसलन्द from आन्तरिक-चालु 22311/2, furniture and computers from आन्तरिक-पूँजीगत 31122/1.
+  const lekha = await lekhaDemoBudget(fy.startYear);
+  const budget = { lekhaFundId: lekha.recurrent, budgetSubhead: "८०१०१००११०१", expenseHead: "22311", activityNo: "2" };
+  const capital = { lekhaFundId: lekha.capital, budgetSubhead: "८०१०१००११०१", expenseHead: "31122", activityNo: "1" };
   const supplier = { supplierName: "हिमाल स्टेसनर्स एण्ड सप्लायर्स", supplierAddress: "नमुनानगर-३", supplierPan: "६०१२३४५६७", supplierPhone: "९८४१००००००" };
 
   // खर्च हुने: opening balance, then माग → खरिद आदेश → दाखिला → निकासा → भुक्तानी सिफारिस
@@ -69,7 +99,7 @@ async function main() {
 
   // खप्ने: the same cycle, ending with custody
   const m2 = await doc("REQUISITION", N, { date: day(20), department: "योजना शाखा", purpose: "नयाँ कर्मचारीका लागि", lines: [L("स-२०१", 2), L("स-१०१", 4)] }, "BUY");
-  const po2 = await doc("PURCHASE_ORDER", N, { date: day(24), ...supplier, supplierName: "एभरेस्ट ट्रेड कन्सर्न", supplierPan: "६०९८७६५४३", ...budget, expenseHead: "३११२२", requisitionId: m2, decisionNo: "१८", decisionDate: day(23), deliveryDate: day(40), vatApplicable: true,
+  const po2 = await doc("PURCHASE_ORDER", N, { date: day(24), ...supplier, supplierName: "एभरेस्ट ट्रेड कन्सर्न", supplierPan: "६०९८७६५४३", ...capital, expenseHead: "३११२२", requisitionId: m2, decisionNo: "१८", decisionDate: day(23), deliveryDate: day(40), vatApplicable: true,
     lines: [L("स-२०१", 2, 85000, { model: "Latitude 5440" }), L("स-१०१", 4, 7500, { model: "EC-21" })] });
   await doc("RECEIPT", N, { date: day(35), receivedDate: day(33), source: "PURCHASE", purchaseOrderId: po2, supplierName: "एभरेस्ट ट्रेड कन्सर्न", billNo: "१०२", billDate: day(33), vatApplicable: true, otherCost: 1000,
     lines: [L("स-२०१", 2, 85000, { model: "Latitude 5440", manufacturer: "Dell, चीन", lifeYears: 5 }), L("स-१०१", 4, 7500, { model: "EC-21", manufacturer: "नेपाल", lifeYears: 10 })] });

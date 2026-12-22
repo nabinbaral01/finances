@@ -101,7 +101,8 @@ export default function VoucherEntry() {
   const [newPayeeFor, setNewPayeeFor] = useState<number | null>(null);
   const [correctOpen, setCorrectOpen] = useState(false);
 
-  const heads = useQuery({ queryKey: ['budget-position', fund.id, fy?.id], queryFn: () => api<BudgetHead[]>(`/funds/${fund.id}/budget-position?fy=${fy!.id}`), enabled: !!fy });
+  // With the voucher being edited, a voucher made from a जिन्सी सिफारिस is not charged twice for its own रोक्का.
+  const heads = useQuery({ queryKey: ['budget-position', fund.id, fy?.id, id], queryFn: () => api<BudgetHead[]>(`/funds/${fund.id}/budget-position?fy=${fy!.id}${id ? `&voucher=${id}` : ''}`), enabled: !!fy });
   const payees = useQuery({ queryKey: ['payees'], queryFn: () => api<Payee[]>('/payees?all=true') });
   const [removingPayee, setRemovingPayee] = useState<Payee | null>(null);
   const accounts = useQuery({ queryKey: ['accounts'], queryFn: () => api<Account[]>('/accounts') });
@@ -513,7 +514,7 @@ export default function VoucherEntry() {
                 )}
               </div>
               {head && (
-                <div className="grid grid-cols-2 gap-3 rounded-lg bg-muted p-3 text-sm sm:grid-cols-4">
+                <div className={cx('grid grid-cols-2 gap-3 rounded-lg bg-muted p-3 text-sm', parseAmount(head.reserved ?? '0') > 0n ? 'sm:grid-cols-5' : 'sm:grid-cols-4')}>
                   <div>
                     <div className="text-subtle">{t('common.allocated')}</div>
                     <div className="tabular-nums font-medium">{money(head.allocated)}</div>
@@ -526,6 +527,12 @@ export default function VoucherEntry() {
                     <div className="text-subtle">{t('common.pending')}</div>
                     <div className="tabular-nums font-medium">{money(head.pending)}</div>
                   </div>
+                  {parseAmount(head.reserved ?? '0') > 0n && (
+                    <div title={t('common.reservedHint')}>
+                      <div className="text-subtle">{t('common.reserved')}</div>
+                      <div className="tabular-nums font-medium">{money(head.reserved)}</div>
+                    </div>
+                  )}
                   <div>
                     <div className="text-subtle">{t('entry.budgetLeft')}</div>
                     <div className={cx('tabular-nums font-semibold', remainingAfter! < 0n ? 'text-danger' : 'text-success')}>{paisa(remainingAfter!)}</div>

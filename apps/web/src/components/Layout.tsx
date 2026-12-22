@@ -1,7 +1,7 @@
 import { ReactNode } from 'react';
 import { Link, NavLink, Outlet, useOutletContext, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Boxes, ChevronRight, Home, LogOut, Moon, Settings, ShieldCheck, Sun, Layers } from 'lucide-react';
+import { Boxes, ChevronRight, Home, Inbox, LogOut, Moon, Settings, ShieldCheck, Sun, Layers } from 'lucide-react';
 import { useSession } from '../lib/session';
 import { useFmt, usePrefs } from '../lib/prefs';
 import type { Fund } from '../lib/types';
@@ -60,6 +60,10 @@ export function TopBar() {
               </Link>
             </>
           )}
+          {/* भुक्तानी सिफारिस and बजेट रोक्का from Jinsi Khata (accountant makes the voucher; auditor sees it). */}
+          <Link to="/jinsi-link" title={t('nav.jinsiLink')} className="grid h-8 w-8 place-items-center rounded-md border border-border hover:bg-muted">
+            <Inbox className="h-4 w-4" />
+          </Link>
           {can.admin && (
             <Link to="/admin" title={t('nav.admin')} className="grid h-8 w-8 place-items-center rounded-md border border-border hover:bg-muted">
               <Settings className="h-4 w-4" />

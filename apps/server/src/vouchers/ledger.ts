@@ -50,6 +50,32 @@ export async function expenseByStatus(tx: Tx, fiscalYearId: string, fundId: stri
   return new Map(rows.map((r) => [r.accountId, BigInt(r.net)]));
 }
 
+/**
+ * बजेट रोक्का still held per head: each open reservation (approved जिन्सी खरिद आदेश) less what the approved
+ * vouchers made from its payment requests used of it, never below zero. Same rule as the "BudgetStatus" view.
+ * `self` is the voucher being checked (its id and its expense per head, as it is about to be posted): when it pays
+ * a reservation, that reservation is reduced by it here, so the amount counts once, as this voucher.
+ */
+export async function reservedByAccount(tx: Tx, fiscalYearId: string, fundId: string, self?: { id: string; net: Map<string, bigint> }) {
+  const rows = await tx.$queryRaw<{ id: string; accountId: string; amount: bigint; used: bigint; mine: boolean }[]>`
+    SELECT r.id, r."accountId", r.amount,
+      COALESCE((SELECT SUM(CASE WHEN l.side = 'DR' THEN l.amount ELSE -l.amount END)
+        FROM "PaymentRequest" q
+        JOIN "Voucher" v ON v."paymentRequestId" = q.id AND v.status = 'APPROVED' ${self ? Prisma.sql`AND v.id <> ${self.id}` : Prisma.empty}
+        JOIN "VoucherLine" l ON l."voucherId" = v.id AND l."accountId" = r."accountId"
+        WHERE q."reservationId" = r.id), 0)::bigint AS used,
+      ${self ? Prisma.sql`EXISTS (SELECT 1 FROM "Voucher" sv JOIN "PaymentRequest" sq ON sq.id = sv."paymentRequestId" WHERE sv.id = ${self.id} AND sq."reservationId" = r.id)` : Prisma.sql`false`} AS mine
+    FROM "BudgetReservation" r
+    WHERE r."fiscalYearId" = ${fiscalYearId} AND r."fundId" = ${fundId} AND r.status = 'OPEN'`;
+  const out = new Map<string, bigint>();
+  for (const r of rows) {
+    const own = r.mine && self ? (self.net.get(r.accountId) ?? 0n) : 0n;
+    const left = BigInt(r.amount) - BigInt(r.used) - own;
+    if (left > 0n) out.set(r.accountId, (out.get(r.accountId) ?? 0n) + left);
+  }
+  return out;
+}
+
 /** Appropriation per head = SUM of budget entries (appropriation, transfers, additions, reductions). */
 export async function allocations(tx: Tx, fiscalYearId: string, fundId: string): Promise<Map<string, bigint>> {
   const rows = await tx.budgetEntry.groupBy({ by: ['accountId'], where: { fiscalYearId, fundId }, _sum: { amount: true } });

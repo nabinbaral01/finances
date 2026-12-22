@@ -22,7 +22,7 @@ const lines = <T extends z.ZodRawShape>(shape: T) =>
 
 const itemLine = { itemId: req("सामान"), spec: text, qty: num("परिमाण", 3, "pos"), remarks: text };
 const base = { date: date("मिति"), remarks: text };
-const budget = { budgetSubhead: text, expenseHead: text, activityNo: text };
+const budget = { lekhaFundId: text, budgetSubhead: text, expenseHead: text, activityNo: text };
 const decision = { decisionNo: req("निर्णय नं."), decisionDate: date("निर्णय मिति") };
 
 export const SCHEMAS = {

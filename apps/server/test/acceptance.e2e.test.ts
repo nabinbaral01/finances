@@ -7,6 +7,7 @@ import request from 'supertest';
 import { PrismaClient } from '@prisma/client';
 import { createApp } from '../src/bootstrap';
 import { seedOrganization } from '../src/seed/seed';
+import { parseAmount } from '@pa/core';
 
 let app: INestApplication;
 let prisma: PrismaClient;
@@ -1126,4 +1127,75 @@ test('a payment above the bank balance can be finalised once confirmed, and the 
   expect(a.body.status).toBe('APPROVED');
   const log = await prisma.auditLog.findFirst({ where: { entityId: c.body.id, action: 'APPROVE' } });
   expect(log?.after).toMatchObject({ allowNegative: true });
+});
+
+describe('जिन्सी खाता: बजेट रोक्का and भुक्तानी सिफारिस', () => {
+  // What Jinsi Khata writes when its खरिद आदेश and भुक्तानी सिफारिस are approved (apps/jinsi/src/lib/lekha.ts).
+  const headName = 'कार्यालय संचालन';
+  const status = async () => {
+    const r = await as('auditor').get(`/budget-status?fy=${fy}`);
+    expect(r.status).toBe(200);
+    return r.body.heads.find((h: { fundId: string; accountId: string }) => h.fundId === fund && h.accountId === head[headName]) as { approved: string; reserved: string; spent: string; available: string };
+  };
+  const paisa = (s: string) => parseAmount(s);
+
+  test('a hold counts against the budget, and the voucher made from its सिफारिस uses the hold exactly once', async () => {
+    const s0 = await status();
+    const orgId = (await prisma.fund.findUniqueOrThrow({ where: { id: fund } })).orgId;
+    const held = paisa(s0.available) - 10000n; // all but रु. 100
+    const res = await prisma.budgetReservation.create({ data: { orgId, fiscalYearId: fy, fundId: fund, accountId: head[headName], amount: held, sourceId: 'jinsi-po-1', sourceNo: 7, description: 'खरिद आदेश नं. 7' } });
+    const s1 = await status();
+    expect(paisa(s1.reserved) - paisa(s0.reserved)).toBe(held);
+    expect(paisa(s1.available)).toBe(10000n);
+
+    // Any other voucher may use only what is not held: रु. 200 is refused, the held rupees stay for the order.
+    const other = await as('lekha').post(`/funds/${fund}/vouchers`, {
+      dateBs: '2082.05.01', narration: 'अर्को खर्च', mode: 'PAYMENT',
+      payment: { expenseAccountId: head[headName], paymentMethod: 'EFT', payees: [{ payeeId: payee.vatFirm, gross: '200', vatIncluded: false, taxCode: 'VAT_SUPPLIER' }] },
+    });
+    expect(other.status).toBe(201);
+    const refused = await as('lekha').post(`/vouchers/${other.body.id}/submit`);
+    expect(refused.body.code).toBe('BUDGET_EXCEEDED');
+    await as('lekha').post(`/vouchers/${other.body.id}/cancel`, { reason: 'cleanup' }).expect(201);
+
+    // The सिफारिस arrives; the accountant makes its voucher (payee found by PAN) and finalises it.
+    const vendor = await prisma.payee.findUniqueOrThrow({ where: { id: payee.vatFirm } });
+    const req = await prisma.paymentRequest.create({
+      data: { orgId, fundId: fund, accountId: head[headName], expenseCode: '22311', activityNo: '1', reservationId: res.id, sourceId: 'jinsi-rec-1', sourceNo: 3, orderNo: 7,
+        dateAd: new Date('2025-08-20'), vendorName: 'नाम फरक भए पनि PAN बाट', vendorPan: vendor.pan, billNo: 'B-77', vatIncluded: false, amount: held, description: 'कागज' },
+    });
+    expect((await as('auditor').get('/payment-requests')).body.find((r: { id: string }) => r.id === req.id).state).toBe('PENDING');
+    expect((await as('auditor').post(`/payment-requests/${req.id}/voucher`)).status).toBe(403);
+    const made = await as('lekha').post(`/payment-requests/${req.id}/voucher`);
+    expect(made.status).toBe(201);
+    const draft = (await as('lekha').get(`/vouchers/${made.body.id}`)).body;
+    expect(draft).toMatchObject({ status: 'DRAFT', paymentRequestId: req.id, fundId: fund });
+    expect(draft.narration).toContain('जिन्सी भुक्तानी सिफारिस नं. 3');
+    expect(draft.payees[0]).toMatchObject({ payeeId: payee.vatFirm, billNo: 'B-77' });
+    expect((await as('lekha').post(`/payment-requests/${req.id}/voucher`)).body.code).toBe('PAYMENT_REQUEST_HAS_VOUCHER');
+
+    // The accountant checks the draft and dates it in 2082/83 (it was dated today); editing keeps the link.
+    const rupees = `${held / 100n}.${String(held % 100n).padStart(2, '0')}`;
+    const edited = await as('lekha').put(`/vouchers/${made.body.id}`, {
+      dateBs: '2082.05.04', narration: draft.narration, mode: 'PAYMENT', version: draft.version,
+      payment: { activityNo: '1', expenseAccountId: head[headName], paymentMethod: 'EFT', payees: [{ payeeId: payee.vatFirm, billNo: 'B-77', gross: rupees, vatIncluded: false, taxCode: 'VAT_SUPPLIER' }] },
+    });
+    expect(edited.status).toBe(200);
+    expect(edited.body).toMatchObject({ fiscalYearId: fy, paymentRequestId: req.id });
+
+    // (the test bank account is overdrawn by earlier tests: confirmed, as Lekha allows)
+    const ok = await as('lekha').post(`/vouchers/${made.body.id}/submit`, { allowNegative: true });
+    expect(ok.body.status).toBe('APPROVED'); // its own hold is not counted against it
+    const s2 = await status();
+    expect(paisa(s2.reserved)).toBe(paisa(s0.reserved)); // the hold is used up …
+    expect(paisa(s2.spent) - paisa(s0.spent)).toBe(held); // … and is now expense, once
+    expect(paisa(s2.available)).toBe(10000n);
+    expect((await as('auditor').get('/payment-requests')).body.find((r: { id: string }) => r.id === req.id).state).toBe('PAID');
+
+    // Only the main admin frees a hold, with a reason; the audit log records it.
+    expect((await as('lekha').post(`/budget-reservations/${res.id}/release`, { reason: 'आदेश पूरा भयो' })).status).toBe(403);
+    expect((await as('admin').post(`/budget-reservations/${res.id}/release`, { reason: 'आदेश पूरा भयो' })).body.status).toBe('RELEASED');
+    expect((await as('admin').post(`/budget-reservations/${res.id}/release`, { reason: 'आदेश पूरा भयो' })).body.code).toBe('RESERVATION_NOT_OPEN');
+    expect((await as('auditor').get('/audit/verify')).body.intact).toBe(true);
+  });
 });

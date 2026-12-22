@@ -357,6 +357,8 @@ model PurchaseOrder {
   supplierPhone   String?
   decisionNo      String?
   decisionDate    DateTime?    @db.Date
+  /// कोष in the Lekha system (public."Fund".id): आन्तरिक/अनुदान × पूँजीगत/चालु; its budget is held on approval
+  lekhaFundId     String?
   budgetSubhead   String?
   expenseHead     String?
   activityNo      String?
@@ -653,6 +655,8 @@ model PaymentRecommendation {
   receiptId     String
   receipt       Receipt @relation(fields: [receiptId], references: [id])
   department    String?
+  /// कोष in the Lekha system (public."Fund".id); taken from the खरिद आदेश
+  lekhaFundId   String?
   budgetSubhead String?
   expenseHead   String?
   activityNo    String?

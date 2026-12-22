@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { Prisma, type DocType, type ItemType } from "@prisma/client";
 import { officeTx, type Tx } from "../db";
-import { passwordOk } from "../lekha";
+import { passwordOk, releaseBudget, reserveBudget, sendPaymentRequest, withdrawPaymentRequest } from "../lekha";
 import { AppError } from "../errors";
 import { DOCS } from "../docs/config";
 import { toDev } from "../format";
@@ -176,6 +176,11 @@ export async function moveToBin(user: Actor, sel: Selection, token: string, pass
     const counters = await tx.documentCounter.findMany({ where: { officeId: user.officeId, fyId } });
     const batch = await tx.recycleBatch.create({ data: { officeId: user.officeId, all, deletedById: user.id, issueMethod: office.issueMethod, ...(all && { counters: Object.fromEntries(counters.map((c) => [c.formType, c.lastNo])) }) } });
     await tx.recycleRecord.createMany({ data: p.records.map((r) => ({ ...r, batchId: batch.id })) });
+    // Lekha: an approved सिफारिस is taken back (refused if its voucher is made), an approved order frees its रोक्का.
+    for (const r of p.records) {
+      if (r.type === "PAYMENT" && r.status === "APPROVED") await withdrawPaymentRequest(tx, r.docId);
+      if (r.type === "PURCHASE_ORDER" && r.status === "APPROVED") await releaseBudget(tx, r.docId, user.name ?? "", "रिसाइकल बिनमा सारियो");
+    }
 
     // 1. Copy every row exactly as it is, before anything changes.
     for (const x of TABLES) await tx.$executeRaw`INSERT INTO "RecycleRow" ("batchId", "docId", "tableName", "rowId", "data") SELECT ${batch.id}, ${x.owner(ids)}, ${x.name}, x."id", to_jsonb(x) FROM ${x.from(ids)}`;
@@ -316,6 +321,12 @@ export async function restore(user: Actor, batchId: string, docIds: string[] | n
       const now = (await tx.documentCounter.findUnique({ where: { officeId_fyId_formType: key } }))?.lastNo ?? 0;
       if (Math.max(no, was) > now) await tx.documentCounter.upsert({ where: { officeId_fyId_formType: key }, create: { ...key, lastNo: Math.max(no, was) }, update: { lastNo: Math.max(no, was) } });
     }
+    // Lekha: a restored approved order holds its budget again (checked), a restored सिफारिस goes back to the accountant.
+    for (const t of ["PURCHASE_ORDER", "PAYMENT"] as const)
+      for (const r of records.filter((x) => x.type === t && x.status === "APPROVED")) {
+        const doc = await table(tx, t).findUniqueOrThrow({ where: { id: r.docId }, include: { lines: true } });
+        await (t === "PURCHASE_ORDER" ? reserveBudget(tx, user, doc) : sendPaymentRequest(tx, user, doc));
+      }
     await tx.$executeRaw`DELETE FROM "RecycleRow" r WHERE ${mine}`;
     await tx.recycleRecord.deleteMany({ where: { batchId, docId: { in: ids } } });
     const left = batch.records.length - records.length;

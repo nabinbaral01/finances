@@ -15,6 +15,7 @@ import { Combo } from "./combo";
 import { NewItemDialog } from "./new-item";
 import { useFmt } from "./prefs";
 import { Alert, Button, Input, Labeled, Select } from "./ui";
+import { cn } from "@/lib/utils";
 
 export type FormItem = { id: string; code: string; name: string; unit: string; spec: string | null; stock: string };
 export type FormUnit = { id: string; idNo: string; name: string; model: string | null; cost: string; holder: string | null };
@@ -23,12 +24,12 @@ type Row = Record<string, any> & { key: number };
 const numeric = (v: unknown) => /^\d+(\.\d*)?$/.test(String(v ?? "").trim());
 const FOCUSABLE = "input:not([type=hidden]),select,button[type=button]:not([tabindex='-1']),button[type=submit]";
 
-/** Lekha's budget heads (lib/lekha.ts), offered for बजेट उपशीर्षक, खर्च शीर्षक and क्रियाकलाप नं. */
-export type FormBudgetHead = { code: string; activityNo: string; name: string };
+/** Budget from the Lekha system (lib/lekha.ts lekhaBudget): funds, heads with बाँकी per fund, sub-heads. */
+export type FormBudget = { funds: { id: string; name: string; nature: string }[]; heads: { code: string; activityNo: string; name: string; nature: string | null; available: Record<string, string> }[]; subheads: { code: string; name: string }[]; fyCode: string | null };
 
-export function DocForm({ type, itemType, id, initial, items, units, suppliers, vatRate, unitNames, nextCode, canAddItem, budgetHeads = [], budgetSubheads = [] }: {
+export function DocForm({ type, itemType, id, initial, items, units, suppliers, vatRate, unitNames, nextCode, canAddItem, budget = null }: {
   type: DocType; itemType: ItemType; id: string | null; initial: any; items: FormItem[]; units: FormUnit[]; suppliers: FormSupplier[]; vatRate: string; unitNames: Unit[]; nextCode: string; canAddItem: boolean;
-  budgetHeads?: FormBudgetHead[]; budgetSubheads?: { code: string; name: string }[];
+  budget?: FormBudget | null;
 }) {
   const cfg = DOCS[type], f = useFmt(), router = useRouter();
   const [head, setHead] = useState<any>(() => { const { lines, ...h } = initial; return h; });
@@ -66,35 +67,58 @@ export function DocForm({ type, itemType, id, initial, items, units, suppliers, 
     setHead((h: any) => ({ ...h, [k]: name, ...(s && { supplierAddress: s.address ?? "", supplierPan: s.pan ?? "", supplierPhone: s.phone ?? "" }) }));
   };
   /*
-   * खर्च शीर्षक and बजेट उपशीर्षक are picked from the Lekha system's budget heads (one row per head and
-   * क्रियाकलाप). Picking a head fills its क्रियाकलाप नं. too. A number typed in the search can still be kept.
+   * बजेट (from the Lekha system): कोष is one of Lekha's four funds. खर्च शीर्षक lists the heads that fund may pay
+   * (पूँजीगत/चालु), each with its बाँकी बजेट (स्वीकृत − रोक्का − खर्च); picking one fills its क्रियाकलाप नं.
+   * A number typed in the search can still be kept. Approving the खरिद आदेश checks and holds the budget.
    */
   const latin = (v: unknown) => toLatin(String(v ?? "")).trim();
+  const fund = budget?.funds.find((x) => x.id === head.lekhaFundId);
   const headOptions = useMemo(() => {
-    const o = budgetHeads.map((h) => ({ id: `${h.code}|${h.activityNo}`, label: `${h.code} — ${h.name}`, sub: h.activityNo ? `क्रियाकलाप नं. ${h.activityNo}` : undefined }));
+    const o = (budget?.heads ?? []).filter((h) => !fund || !h.nature || h.nature === fund.nature).map((h) => {
+      const left = fund ? h.available[fund.id] : undefined;
+      return { id: `${h.code}|${h.activityNo}`, label: `${h.code} — ${h.name}`, sub: [h.activityNo && `क्रियाकलाप नं. ${h.activityNo}`, left !== undefined && `बाँकी ${f.money(left)}`].filter(Boolean).join(" · ") || undefined };
+    });
     const cur = `${latin(head.expenseHead)}|${latin(head.activityNo)}`;
-    return head.expenseHead && !o.some((x) => x.id === cur) ? [{ id: cur, label: String(head.expenseHead), sub: "लेखाको सूचीमा छैन" }, ...o] : o;
-  }, [budgetHeads, head.expenseHead, head.activityNo]);
+    return head.expenseHead && !o.some((x) => x.id === cur) ? [{ id: cur, label: String(head.expenseHead), sub: "यो कोषको बजेट शीर्षकमा छैन" }, ...o] : o;
+  }, [budget, fund, head.expenseHead, head.activityNo, f]);
   const subheadOptions = useMemo(() => {
-    const o = budgetSubheads.map((s) => ({ id: s.code, label: `${s.code} — ${s.name}` }));
+    const o = (budget?.subheads ?? []).map((s) => ({ id: s.code, label: `${s.code} — ${s.name}` }));
     return head.budgetSubhead && !o.some((x) => x.id === latin(head.budgetSubhead)) ? [{ id: latin(head.budgetSubhead), label: String(head.budgetSubhead), sub: "लेखाको सूचीमा छैन" }, ...o] : o;
-  }, [budgetSubheads, head.budgetSubhead]);
+  }, [budget, head.budgetSubhead]);
   const pickHead = (id: string) => { const [code, activityNo = ""] = id.split("|"); setHead((h: any) => ({ ...h, expenseHead: code, activityNo })); };
+  /** A head of the other nature cannot be paid from the new fund: it is cleared. */
+  const pickFund = (id: string) => setHead((h: any) => {
+    const nf = budget?.funds.find((x) => x.id === id), cur = budget?.heads.find((x) => x.code === latin(h.expenseHead) && x.activityNo === latin(h.activityNo));
+    return { ...h, lekhaFundId: id, ...(nf && cur?.nature && cur.nature !== nf.nature && { expenseHead: "", activityNo: "" }) };
+  });
+  const chosen = budget?.heads.find((x) => x.code === latin(head.expenseHead) && x.activityNo === latin(head.activityNo));
+  const left = fund && chosen ? chosen.available[fund.id] : undefined;
   const budgetPicker = (x: Field) => {
+    if (x.name === "lekhaFundId") return (
+      <Labeled key={x.name} label={x.label} hint={budget?.fyCode ? `लेखा आ.व. ${f.n(budget.fyCode)}` : "लेखामा यो आर्थिक वर्ष छैन"}>
+        <Select options={Object.fromEntries(budget!.funds.map((x) => [x.id, x.name]))} blank="कोष छान्नुहोस्" value={head.lekhaFundId ?? ""} onChange={(e) => pickFund(e.target.value)} />
+      </Labeled>
+    );
     const isHead = x.name === "expenseHead";
     const options = isHead ? headOptions : subheadOptions;
     const value = isHead ? (head.expenseHead ? `${latin(head.expenseHead)}|${latin(head.activityNo)}` : "") : latin(head.budgetSubhead);
     return (
       <div key={x.name}>
         <span className="mb-1 block text-sm font-medium">{x.label}{x.required && <span className="text-red-700"> *</span>}</span>
-        <Combo label={x.label} options={options} value={value} placeholder="लेखाको बजेट शीर्षकबाट छान्नुहोस्…" hint="नम्बर वा नामले खोज्नुहोस्"
+        <Combo label={x.label} options={options} value={value} placeholder={isHead && !fund ? "पहिले कोष छान्नुहोस्…" : "लेखाको बजेट शीर्षकबाट छान्नुहोस्…"} hint="नम्बर वा नामले खोज्नुहोस्"
           onChange={(id) => (isHead ? pickHead(id) : put(x.name, id))}
           onCreate={(typed) => put(x.name, latin(typed))} createLabel="खोजेको नम्बर नै राख्नुहोस्" />
+        {isHead && left !== undefined && (
+          <p className={cn("mt-1 text-xs", type === "PURCHASE_ORDER" && D(left).lt(totals.grand) ? "font-medium text-red-700" : "text-muted")}>
+            बाँकी बजेट {f.money(left)}{type === "PURCHASE_ORDER" && D(left).lt(totals.grand) && ` — यो आदेश (${f.money(totals.grand)}) का लागि पुग्दैन`}
+          </p>
+        )}
       </div>
     );
   };
   const field = (x: Field) => {
-    if ((x.name === "expenseHead" && budgetHeads.length) || (x.name === "budgetSubhead" && budgetSubheads.length)) return budgetPicker(x);
+    if (budget && (x.name === "lekhaFundId" || (x.name === "expenseHead" && budget.heads.length) || (x.name === "budgetSubhead" && budget.subheads.length))) return budgetPicker(x);
+    if (x.name === "lekhaFundId") return null;
     if (x.kind === "checkbox") return (
       <label key={x.name} className="flex items-center gap-2 self-end pb-2">
         <input type="checkbox" className="size-4 accent-primary" checked={!!head[x.name]} onChange={(e) => put(x.name, e.target.checked)} />{x.label}

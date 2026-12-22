@@ -23,6 +23,21 @@ This repository holds two systems that work as one website, with one database an
 
 A Jinsi-only user is never shown a link, menu or page of the Lekha system. Changing a user's role signs them out, so they come back into the right system.
 
+**Budget and payment between the two (posting unchanged).** Budget, bank and expense heads stay separate. Jinsi Khata sees the budget (स्वीकृत, रोक्का, खर्च, बाँकी), never the bank.
+
+| Step | Where | What happens |
+|---|---|---|
+| १. माग फाराम | Jinsi | no money is involved |
+| २. खरिद आदेश स्वीकृत | Jinsi | the order names a कोष (one of Lekha's 4 funds) and a खर्च शीर्षक from Lekha's list. On approval its **total with VAT is held** (बजेट रोक्का, `BudgetReservation`). Approval is refused when the head's बाँकी is short, or when a पूँजीगत head is paid from a चालु fund |
+| ३. दाखिला | Jinsi | stock posting, as before |
+| ४. भुक्तानी सिफारिस स्वीकृत | Jinsi | sent to Lekha (`PaymentRequest`); the bank is not touched |
+| ५. लेखा जाँच | Lekha | the inbox (top bar → जिन्सी सिफारिस) shows it, and **भौचर बनाउनुहोस्** makes a draft payment voucher with head, payee (by PAN or name), bill and amount. The accountant checks it and finalises it |
+| ६. भुक्तानी | Lekha | the voucher posts like every other. Only then is the expense booked and the bank goes down, and the order's रोक्का turns into खर्च |
+
+- **One rule.** बाँकी = स्वीकृत − रोक्का − खर्च, defined once in the database view `BudgetStatus`. Lekha's report, Jinsi's बजेट स्थिति page, the check on order approval, and Lekha's own check when any voucher is approved all apply it, so the same rupees cannot be spent from both sides. Order approval waits on Lekha's approval lock.
+- **Hold used = derived, not stored.** What a रोक्का has used is always computed from the approved vouchers made from its सिफारिस, so it stays right after corrections and recycle-bin restores.
+- **Reversals.** Reversing an approved order (or moving it to the recycle bin) frees its रोक्का; restoring it holds the budget again, checked. Reversing a सिफारिस takes it back from Lekha, but only while Lekha has made no voucher from it. The main admin can free what is left of a रोक्का in Lekha, with a reason, and it is logged.
+
 **How it fits together.**
 - **One database.** Lekha's tables stay in the `public` schema, exactly as before, so an existing Lekha database is not moved. Jinsi's tables live in the `jinsi` schema of the same database: Jinsi uses `DATABASE_URL` with `?schema=jinsi`. Every Jinsi transaction and trigger is pinned to that schema, so Jinsi's SQL can never touch a Lekha table, even where both have a table of the same name (`User`, `FiscalYear`, `AuditLog`).
 - **One login.** Lekha signs users in and sets its session cookie (`pa_session`). Jinsi reads that session from the shared database (`apps/jinsi/src/lib/lekha.ts`), and on a user's first visit it creates their Jinsi user row, linked by `lekhaUserId`. When the Jinsi office does not exist yet, it is created from Lekha's organisation, with the current fiscal year.

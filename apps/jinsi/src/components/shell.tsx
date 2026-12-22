@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { SignOutButton } from "./lekha-session";
 import { LEKHA_HOME } from "@/lib/base";
 import type { Role } from "@prisma/client";
-import { ArrowLeftRight, Boxes, ChevronDown, ClipboardCheck, FileClock, History, Home, KeyRound, ListTree, Menu, Settings, Sofa, Trash2, Users, X } from "lucide-react";
+import { ArrowLeftRight, Wallet, Boxes, ChevronDown, ClipboardCheck, FileClock, History, Home, KeyRound, ListTree, Menu, Settings, Sofa, Trash2, Users, X } from "lucide-react";
 import { L } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { DigitToggle, FySelect } from "./prefs";
@@ -58,7 +58,7 @@ export function Shell({ user, office, fyId, fys, dev, children }: {
         <nav aria-label="मुख्य मेनु" className="flex-1 space-y-1 overflow-y-auto p-2.5">
           {link("/", L.home, Home)}{group("khapne", Sofa)}{group("kharcha", Boxes)}
           {staff && <div className="mt-3 space-y-0.5 border-t border-line pt-3">
-            {link("/items", L.items, ClipboardCheck)}{link("/assets", L.assets, ListTree)}{link("/inspection", L.inspection, FileClock)}{link("/reports", L.reports, History)}
+            {link("/items", L.items, ClipboardCheck)}{link("/assets", L.assets, ListTree)}{link("/inspection", L.inspection, FileClock)}{link("/reports", L.reports, History)}{link("/budget", "बजेट स्थिति", Wallet)}
             {(user.role === "ADMIN" || user.role === "AUDITOR") && link("/audit", L.audit, KeyRound)}
             {user.role === "ADMIN" && <>{link("/users", L.users, Users)}{link("/recycle-bin", L.recycleBin, Trash2)}{link("/settings", L.settings, Settings)}</>}
           </div>}

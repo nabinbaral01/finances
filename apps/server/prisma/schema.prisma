@@ -333,6 +333,7 @@ model Voucher {
   advanceId       String? // SETTLEMENT: the advance voucher it settles
   dueBs           String        @default("") // ADVANCE: to be settled by this date
   advanceHeadId   String? // ADVANCE: expense head it is meant for (information only)
+  paymentRequestId String? // made from this भुक्तानी सिफारिस of Jinsi Khata (PaymentRequest)
 
   preparedById  String
   preparedAt    DateTime  @default(now())
@@ -358,6 +359,7 @@ model Voucher {
   @@unique([fundId, fiscalYearId, number])
   @@index([fundId, fiscalYearId, status, dateAd])
   @@index([advanceId])
+  @@index([paymentRequestId])
 }
 
 model VoucherLine {
@@ -543,4 +545,56 @@ model RecycleBatch {
   data         Json // { vouchers (with lines, payees, attachments), counters }; money as paisa strings
 
   @@index([orgId, removedAt])
+}
+
+/// बजेट रोक्का: budget held for an approved जिन्सी खरिद आदेश (apps/jinsi) until it is paid, written by Jinsi in the
+/// same transaction as the approval. What is used of it is never stored: it is the approved vouchers made from its
+/// payment requests, so it always agrees with the books. Bākī = approved − held − spent (view "BudgetStatus").
+model BudgetReservation {
+  id            String    @id @default(uuid())
+  orgId         String
+  fiscalYearId  String
+  fundId        String
+  accountId     String // EXPENSE head
+  amount        BigInt // paisa: the order's total with VAT
+  status        String    @default("OPEN") // OPEN | RELEASED
+  sourceId      String    @unique // jinsi PurchaseOrder.id
+  sourceNo      Int // खरिद आदेश नं.
+  description   String    @default("")
+  createdBy     String    @default("")
+  createdAt     DateTime  @default(now())
+  releasedAt    DateTime?
+  releasedBy    String?
+  releaseReason String?
+
+  @@index([fiscalYearId, fundId, accountId, status])
+}
+
+/// भुक्तानी सिफारिस from Jinsi Khata, approved there. It moves no money: Lekha's accountant checks it and makes the
+/// payment voucher from it (Voucher.paymentRequestId). Its state follows that voucher: none, in progress, paid.
+model PaymentRequest {
+  id            String    @id @default(uuid())
+  orgId         String
+  fundId        String
+  accountId     String? // EXPENSE head; null when the head typed in Jinsi is not in Lekha
+  expenseCode   String    @default("")
+  activityNo    String    @default("")
+  reservationId String? // the खरिद आदेश's रोक्का it pays from
+  sourceId      String    @unique // jinsi PaymentRecommendation.id
+  sourceNo      Int // भुक्तानी सिफारिस नं.
+  orderNo       Int? // खरिद आदेश नं.
+  dateAd        DateTime  @db.Date
+  vendorName    String
+  vendorPan     String    @default("")
+  billNo        String    @default("")
+  billDateAd    DateTime? @db.Date
+  vatIncluded   Boolean   @default(false)
+  amount        BigInt // paisa
+  description   String    @default("")
+  status        String    @default("PENDING") // PENDING | WITHDRAWN (reversed in Jinsi)
+  createdBy     String    @default("")
+  createdAt     DateTime  @default(now())
+  withdrawnAt   DateTime?
+
+  @@index([orgId, status])
 }

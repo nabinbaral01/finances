@@ -93,6 +93,8 @@ ok(!!(await admin.page.$('a[href="/"]')), "the main admin can switch to the Lekh
   const acc = await as("lekha", true);
   await acc.go(`${BASE}/`);
   ok((await acc.text()).includes("अनुमति छैन") && !(await acc.page.$("aside")), "a Lekha-only user (accountant) cannot open Jinsi Khata");
+  await acc.go(`${SITE}/jinsi-link`); await acc.page.waitForSelector("main table, table", { timeout: 15000 });
+  ok((await acc.text()).includes("हिमाल स्टेसनर्स"), "the accountant sees the approved भुक्तानी सिफारिस from Jinsi in Lekha");
   await acc.page.close();
 }
 
@@ -117,7 +119,19 @@ await store.click("खरिद आदेश बनाउनुहोस्");
 await store.page.waitForSelector("[aria-label^='दर']", { timeout: 8000 }).catch(async (e) => { await store.shot("debug"); console.log(store.page.url()); throw e; });
 await store.set("दर", "500");
 await store.field("व्यक्ति/फर्म", "हिमाल स्टेसनर्स एण्ड सप्लायर्स");
-await store.field("बजेट उपशीर्षक", "80101"); await store.field("खर्च शीर्षक", "22311");
+await store.field("बजेट उपशीर्षक", "80101");
+// कोष and खर्च शीर्षक come from the Lekha system: pick the fund, then search the head and take it.
+{
+  const fund = await store.page.waitForFunction(() => [...document.querySelectorAll("form label")].find((x) => x.textContent.startsWith("कोष"))?.querySelector("select"));
+  await fund.select(await fund.evaluate((s) => [...s.options].find((o) => o.textContent.includes("आन्तरिक - चालु"))?.value));
+  await store.page.click('button[aria-label="खर्च शीर्षक नं."]');
+  await store.page.waitForSelector("[role=combobox]");
+  await store.page.type("[role=combobox]", "मसलन्द");
+  ok((await store.text()).includes("बाँकी"), "the head list shows each head's बाँकी बजेट");
+  await store.page.keyboard.press("Enter");
+  await store.page.waitForSelector("[role=combobox]", { hidden: true });
+  ok(await store.page.evaluate(() => [...document.querySelectorAll("form label")].find((x) => x.textContent.startsWith("क्रियाकलाप"))?.querySelector("input")?.value === "2"), "picking the head fills its क्रियाकलाप नं.");
+}
 ok((await store.text()).includes("२८,२५०.००"), "live total shows 25,000 + 13% VAT = 28,250");
 await store.shot("form-kharid");
 const po = await store.save();
@@ -126,6 +140,7 @@ await app.go(po);
 ok(!(await app.text()).includes("स्वीकृत गर्नुहोस्") || (await app.text()).includes("बजेट पुष्टि बाँकी"), "purchase order waits for finance");
 await fin.go(po); await fin.act("बजेट पुष्टि गर्नुहोस्");
 await app.go(po); await app.act("स्वीकृत गर्नुहोस्");
+ok((await app.text()).includes("बजेट रोक्का २८,२५०.००"), "the approved order holds its budget (रोक्का) in Lekha");
 
 await store.go(po); await store.click("दाखिला गर्नुहोस्");
 await store.page.waitForSelector("[aria-label^='दर']");

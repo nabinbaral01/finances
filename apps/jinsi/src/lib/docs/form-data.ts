@@ -6,7 +6,7 @@ import { toLatin } from "../format";
 import { D, sum } from "../ledger/math";
 import { unitsOf } from "../units";
 import { receiptTotals, remainingQty } from "../services/documents";
-import { lekhaBudgetHeads } from "../lekha";
+import { lekhaBudget } from "../lekha";
 
 /** Pickers for the entry form. Stock comes from the lots, not from typed figures. */
 export async function formOptions(officeId: string, type: DocType, itemType: ItemType) {
@@ -19,7 +19,7 @@ export async function formOptions(officeId: string, type: DocType, itemType: Ite
     db.office.findUniqueOrThrow({ where: { id: officeId }, select: { unitNames: true } }),
     db.item.findMany({ where: { officeId }, select: { code: true } }),
     // खर्च शीर्षक and बजेट उपशीर्षक come from the Lekha system's budget heads.
-    type === "PURCHASE_ORDER" || type === "PAYMENT" ? lekhaBudgetHeads() : { heads: [], subheads: [] },
+    type === "PURCHASE_ORDER" || type === "PAYMENT" ? lekhaBudget(new Date()) : null,
   ]);
   const stock = new Map(lots.map((l) => [l.itemId, l._sum.qtyRemaining?.toString() ?? "0"]));
   // A code to start from when an item is added on the form: one more than the highest plain number in use.
@@ -29,7 +29,7 @@ export async function formOptions(officeId: string, type: DocType, itemType: Ite
     items: items.map((i) => ({ id: i.id, code: i.code, name: i.name, unit: i.unit, spec: i.spec, stock: stock.get(i.id) ?? "0" })),
     units: units.map((u) => ({ id: u.id, idNo: u.idNo, name: u.item.name, model: u.model, cost: u.cost.toString(), holder: u.holder })),
     suppliers: suppliers.map(({ name, address, pan, phone }) => ({ name, address, pan, phone })),
-    budgetHeads: budget.heads, budgetSubheads: budget.subheads,
+    budget,
   };
 }
 
@@ -71,7 +71,7 @@ export async function initialDoc(officeId: string, type: DocType, itemType: Item
     const left = receiptTotals(r).grand.minus(sum(r.payments.flatMap((p) => p.lines.map((l) => l.amount))));
     const po = r.purchaseOrder;
     return {
-      ...base, receiptId: r.id, budgetSubhead: po?.budgetSubhead, expenseHead: po?.expenseHead, activityNo: po?.activityNo, source_no: r.no,
+      ...base, receiptId: r.id, lekhaFundId: po?.lekhaFundId, budgetSubhead: po?.budgetSubhead, expenseHead: po?.expenseHead, activityNo: po?.activityNo, source_no: r.no,
       lines: [{ description: `${r.supplierName ?? ""} — ${r.lines.map((l) => l.item.name).join(", ")} खरिद`.slice(0, 480), documents: [r.billNo && `बिल नं. ${r.billNo}`, `दाखिला नं. ${r.no}`, po && `खरिद आदेश नं. ${po.no}`].filter(Boolean).join(", "), amount: left.toFixed(2), decisionDate: po?.decisionDate ? isoOf(po.decisionDate) : "" }],
     };
   }
