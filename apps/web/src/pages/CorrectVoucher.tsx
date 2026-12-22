@@ -24,7 +24,7 @@ interface V {
 export default function CorrectVoucher() {
   const { id } = useParams();
   const { can, meta, fy } = useSession();
-  const q = useQuery({ queryKey: ['voucher', id], queryFn: () => api<V>(`/vouchers/${id}`) });
+  const q = useQuery({ queryKey: ['voucher', id], queryFn: () => api<V>(`/vouchers/${id}`), refetchOnWindowFocus: false });
   if (!meta || !fy || q.isLoading) return <Spinner />;
   if (q.error || !q.data) return <ErrorBox error={q.error} />;
   if (!can.admin || !meta.org.editFinalised) return <ErrorBox error={new ApiError(403, 'CORRECTION_OFF')} />;

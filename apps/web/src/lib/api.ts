@@ -19,6 +19,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
     res = await fetch(`/api${path}`, {
       method: opts.method ?? 'GET',
       credentials: 'same-origin',
+      cache: 'no-store',
       headers: opts.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });

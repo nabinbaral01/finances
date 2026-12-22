@@ -13,6 +13,12 @@ export async function createApp() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn', 'log'] });
   app.set('trust proxy', 'loopback');
   app.use(cookieParser());
+  app.set('etag', false);
+  // Books change on every voucher: never let a browser, proxy or CDN reuse an old answer.
+  app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    next();
+  });
   app.setGlobalPrefix('api');
   app.useBodyParser('json', { limit: '2mb' });
 

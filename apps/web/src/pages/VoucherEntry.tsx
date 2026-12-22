@@ -106,7 +106,7 @@ export default function VoucherEntry() {
   const [removingPayee, setRemovingPayee] = useState<Payee | null>(null);
   const accounts = useQuery({ queryKey: ['accounts'], queryFn: () => api<Account[]>('/accounts') });
   const balances = useQuery({ queryKey: ['account-balances', fund.id, fy?.id], queryFn: () => api<{ id: string; balance: string }[]>(`/funds/${fund.id}/account-balances?fy=${fy!.id}`), enabled: !!fy });
-  const existing = useQuery({ queryKey: ['voucher', id], queryFn: () => api<any>(`/vouchers/${id}`), enabled: !!id }); // eslint-disable-line @typescript-eslint/no-explicit-any
+  const existing = useQuery({ queryKey: ['voucher', id], queryFn: () => api<any>(`/vouchers/${id}`), enabled: !!id, refetchOnWindowFocus: false }); // eslint-disable-line @typescript-eslint/no-explicit-any
 
   useEffect(() => {
     if (!h.dateBs && defaultDate) setH((x) => ({ ...x, dateBs: defaultDate }));

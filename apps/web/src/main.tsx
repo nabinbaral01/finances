@@ -12,7 +12,7 @@ import { PrefsProvider } from './lib/prefs';
 import { SessionProvider } from './lib/session';
 import App from './App';
 
-const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 15000 } } });
+const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, refetchOnReconnect: true, staleTime: 5000 } } });
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
