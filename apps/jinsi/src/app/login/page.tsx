@@ -13,9 +13,9 @@ export default async function Login() {
   if (await getUser()) redirect("/");
   const session = await getSession();
   return (
-    <main className="grid min-h-screen place-items-center bg-canvas p-4">
-      <div className="w-full max-w-sm rounded-lg border border-line bg-white p-7">
-        <h1 className="mb-3 text-2xl font-semibold text-primary">{L.app}</h1>
+    <main className="grid min-h-screen place-items-center border-t-[6px] border-accent bg-canvas p-4">
+      <div className="w-full max-w-sm rounded-lg border border-line border-t-4 border-t-primary bg-white p-7">
+        <h1 className="mb-3 text-2xl font-bold text-accent">{L.app}</h1>
         {session ? <>
           <p className="mb-5">तपाईंको खाता ({session.username}) लाई जिन्सी खाता हेर्ने अनुमति छैन। अनुमति मुख्य एडमिनले दिनुहुन्छ।</p>
           <div className="flex flex-wrap items-center gap-4">

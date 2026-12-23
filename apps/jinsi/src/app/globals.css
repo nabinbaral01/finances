@@ -3,10 +3,14 @@
 @theme inline {
   --font-sans: var(--font-mukta), "Noto Sans Devanagari", sans-serif;
 }
+/* Nepal government palette, the same as the Lekha system: flag blue as the primary colour, crimson as the
+   accent (top stripe, office name), white surfaces. */
 @theme {
-  --color-primary: #1e3a8a;
-  --color-primary-dark: #172e6e;
-  --color-primary-soft: #eef2fb;
+  --color-primary: #003893;
+  --color-primary-dark: #002a70;
+  --color-primary-soft: #e5ecf8;
+  --color-accent: #dc143c;
+  --color-accent-soft: #fde8ec;
   --color-ink: #1b2333;
   --color-muted: #5b6577;
   --color-line: #dde2ea;

@@ -2,18 +2,22 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Government-trustworthy palette: white surfaces, deep navy primary; red only for errors, green for success. */
+/* Nepal government palette, as on .gov.np sites, in the colours of the national flag: white surfaces,
+   flag blue (#003893) as the primary colour, crimson (#DC143C) as the accent (top stripe, office name),
+   green for success. */
 :root {
-  --bg: 246 248 251;
+  --bg: 247 248 251;
   --surface: 255 255 255;
-  --muted: 241 244 248;
-  --border: 222 227 235;
+  --muted: 241 244 249;
+  --border: 221 227 237;
   --fg: 17 24 39;
-  --subtle: 92 103 120;
-  --primary: 23 52 110;
+  --subtle: 88 99 118;
+  --primary: 0 56 147;
   --primary-fg: 255 255 255;
-  --primary-soft: 230 236 248;
-  --danger: 190 30 45;
+  --primary-soft: 229 236 248;
+  --accent: 220 20 60;
+  --accent-soft: 253 232 236;
+  --danger: 196 18 48;
   --danger-soft: 253 236 238;
   --success: 22 128 72;
   --success-soft: 230 246 237;
@@ -33,9 +37,11 @@
   --border: 48 57 76;
   --fg: 230 234 242;
   --subtle: 150 160 178;
-  --primary: 120 160 240;
+  --primary: 110 150 235;
   --primary-fg: 10 16 30;
-  --primary-soft: 32 45 75;
+  --primary-soft: 28 42 78;
+  --accent: 244 96 120;
+  --accent-soft: 64 22 32;
   --danger: 248 113 113;
   --danger-soft: 60 24 28;
   --success: 74 200 130;

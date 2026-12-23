@@ -51,8 +51,8 @@ export function Shell({ user, office, fyId, fys, dev, children }: {
   return (
     <div className="min-h-screen lg:pl-64 print:pl-0">
       <aside className={cn("no-print fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-line bg-white transition-transform lg:translate-x-0", open ? "translate-x-0" : "-translate-x-full invisible lg:visible")}>
-        <div className="flex h-14 items-center justify-between border-b border-line px-4">
-          <Link href="/" className="text-lg font-semibold text-primary">{L.app}</Link>
+        <div className="flex h-14 items-center justify-between border-t-4 border-b-2 border-t-accent border-b-primary px-4">
+          <Link href="/" className="text-lg font-bold text-primary">{L.app}</Link>
           <button type="button" className="lg:hidden" aria-label="मेनु बन्द" onClick={() => setOpen(false)}><X className="size-5" /></button>
         </div>
         <nav aria-label="मुख्य मेनु" className="flex-1 space-y-1 overflow-y-auto p-2.5">
@@ -65,9 +65,10 @@ export function Shell({ user, office, fyId, fys, dev, children }: {
         </nav>
       </aside>
       {open && <button type="button" aria-label="मेनु बन्द" className="no-print fixed inset-0 z-30 bg-black/30 lg:hidden" onClick={() => setOpen(false)} />}
-      <header className="no-print sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-white px-4">
+      {/* Nepal government style: crimson stripe on top, office name in crimson, flag-blue line below. */}
+      <header className="no-print sticky top-0 z-20 flex h-14 items-center gap-3 border-t-4 border-b-2 border-t-accent border-b-primary bg-white px-4">
         <button type="button" className="lg:hidden" aria-label="मेनु" aria-expanded={open} onClick={() => setOpen(true)}><Menu className="size-5" /></button>
-        <p className="min-w-0 flex-1 truncate font-medium">{office}</p>
+        <p className="min-w-0 flex-1 truncate font-bold text-accent">{office}</p>
         {user.mainAdmin && <a href={LEKHA_HOME} className="flex h-9 items-center gap-1.5 rounded-md border border-line px-2.5 text-sm hover:bg-canvas" title="लेखा प्रणालीमा जानुहोस्"><ArrowLeftRight className="size-4" aria-hidden /><span className="hidden sm:inline">लेखा प्रणाली</span></a>}
         <div className="hidden sm:block"><DigitToggle dev={dev} /></div>
         <FySelect value={fyId} options={fys} />

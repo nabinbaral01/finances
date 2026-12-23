@@ -34,12 +34,17 @@ export function Login() {
     }
   };
   return (
-    <div className="grid min-h-screen place-items-center bg-bg p-4">
-      <Card className="w-full max-w-sm p-6">
+    // Nepal government style: crimson and flag-blue bands on top, office name in crimson, white card.
+    <div className="flex min-h-screen flex-col bg-bg">
+      <div className="h-1.5 bg-accent" />
+      <div className="h-1 bg-primary" />
+      <div className="grid flex-1 place-items-center p-4">
+      <Card className="w-full max-w-sm border-t-4 border-t-primary p-6">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-primary text-xl font-bold text-primary-fg">पा</div>
-          <h1 className="text-lg font-semibold">{lang === 'ne' ? 'पाथीभरा क्षेत्र विकास समिति' : 'Pathibhara Area Development Committee'}</h1>
-          <p className="text-sm text-subtle">{lang === 'ne' ? 'ताप्लेजुङ' : 'Taplejung'} · {t('app.title')}</p>
+          <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-full border-2 border-accent bg-primary text-xl font-bold text-primary-fg">पा</div>
+          <h1 className="text-lg font-bold text-accent">{lang === 'ne' ? 'पाथीभरा क्षेत्र विकास समिति' : 'Pathibhara Area Development Committee'}</h1>
+          <p className="text-sm text-subtle">{lang === 'ne' ? 'ताप्लेजुङ' : 'Taplejung'}</p>
+          <p className="mt-1 text-sm font-semibold text-primary">{t('app.title')}</p>
         </div>
         <form onSubmit={submit} className="space-y-4">
           <Field label={t('login.username')}>
@@ -59,6 +64,7 @@ export function Login() {
           </button>
         </div>
       </Card>
+      </div>
     </div>
   );
 }

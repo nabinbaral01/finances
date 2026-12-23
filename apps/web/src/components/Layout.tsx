@@ -14,7 +14,8 @@ export function TopBar() {
   const { lang, setLang, devanagari, setDevanagari, dark, setDark } = usePrefs();
   const { name, digits } = useFmt();
   return (
-    <header className="no-print sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur">
+    // Nepal government style: crimson stripe on top, office name in crimson, flag-blue line below.
+    <header className="no-print sticky top-0 z-30 border-b-2 border-t-4 border-b-primary border-t-accent bg-surface/95 backdrop-blur">
       <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
         <Link to="/" className="flex min-w-0 items-center gap-2">
           {meta?.org.logo ? (
@@ -23,7 +24,7 @@ export function TopBar() {
             <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary text-sm font-bold text-primary-fg">पा</div>
           )}
           <div className="min-w-0 leading-tight">
-            <div className="truncate font-semibold">{name(meta?.org)}</div>
+            <div className="truncate font-bold text-accent">{name(meta?.org)}</div>
             <div className="truncate text-xs text-subtle">{t('app.title')}</div>
           </div>
         </Link>
