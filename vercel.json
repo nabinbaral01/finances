@@ -12,8 +12,9 @@
     }
   },
   "rewrites": [
+    { "source": "/jinsi(.*)", "destination": "https://finances-jinsi.vercel.app/jinsi$1" },
     { "source": "/api/(.*)", "destination": "/api" },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|jinsi).*)", "destination": "/index.html" }
   ],
   "regions": ["sin1"]
 }

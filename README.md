@@ -54,8 +54,16 @@ npm test && npm run test:jinsi           # Lekha tests; Jinsi unit + database te
 
 Demo logins (`npm run db:seed:demo -w @pa/server`): `admin/Admin12345` (main admin, both systems), `lekha/Lekha12345`, `auditor/Audit12345` (Lekha only), and `jinsi/Jinsi12345` (Jinsi Khata only, स्टोरकिपर).
 
-**Vercel.** Make a second Vercel project from this repository with Root Directory `apps/jinsi`, and give it the same `DATABASE_URL` plus `MAIN_SITE_HOSTS=<the Lekha site's host>`. Then add this line to the top of `rewrites` in the main `vercel.json`, so `/jinsi` is served on the Lekha site's address (the shared login needs one address):
-`{ "source": "/jinsi/:path*", "destination": "https://<jinsi-project>.vercel.app/jinsi/:path*" }`. Until you add it, `/jinsi` is not served on Vercel; nothing else changes.
+**Vercel (live).** Two projects, one Neon database (`finances-db`, Singapore), connected to both:
+
+| Project | Folder | Address |
+|---|---|---|
+| `finances` | repository root (Lekha API + web) | https://finances-lovat-gamma.vercel.app, which users open |
+| `finances-jinsi` | `apps/jinsi` | https://finances-jinsi.vercel.app, reached through the main address at `/jinsi` |
+
+- **Shared login.** The main `vercel.json` forwards `/jinsi` to the Jinsi project, so both share one address and one login cookie. The Jinsi project has `MAIN_SITE_HOSTS` set to the main host, so form saves forwarded from it are accepted.
+- **Build.** The main build migrates Lekha (`public` schema) and loads the demo data. Its logins come from the `DEMO_*_PASSWORD` variables, never the well-known defaults. The Jinsi build migrates the `jinsi` schema.
+- **Deploying.** Run `vercel deploy --prod` in the repository root (main) and in `apps/jinsi` (Jinsi). If the Jinsi address ever changes, change it in `vercel.json`.
 
 ## Layout
 
