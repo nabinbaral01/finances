@@ -1,7 +1,8 @@
 /** Shapes returned by the API. Money is always an exact decimal string ("78050.00"). */
 export type Money = string;
 /** JINSI: जिन्सी खाता मात्र (Jinsi Khata only, never Lekha). SUPER_ADMIN heads both. */
-export type Role = 'SUPER_ADMIN' | 'ACCOUNTANT' | 'AUDITOR' | 'JINSI';
+/** LEKHA_ADMIN: लेखा एडमिन, every admin power in Lekha, but no Jinsi Khata and no user list. */
+export type Role = 'SUPER_ADMIN' | 'LEKHA_ADMIN' | 'ACCOUNTANT' | 'AUDITOR' | 'JINSI';
 /** Roles inside Jinsi Khata, for JINSI users. */
 export const JINSI_ROLES = ['ADMIN', 'STOREKEEPER', 'REQUESTER', 'RECOMMENDER', 'APPROVER', 'FINANCE', 'AUDITOR'] as const;
 export type JinsiRole = (typeof JINSI_ROLES)[number];

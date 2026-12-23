@@ -4,7 +4,7 @@ import type { Request } from 'express';
 import type { Role } from '@prisma/client';
 import { AuthService } from './auth.service';
 import { AppError } from '../common/errors';
-import { AUDITOR_WRITE_KEY, JINSI_ALLOWED_KEY, PUBLIC_KEY, ROLES_KEY } from '../common/actor';
+import { AUDITOR_WRITE_KEY, JINSI_ALLOWED_KEY, MAIN_ADMIN_ONLY_KEY, PUBLIC_KEY, ROLES_KEY } from '../common/actor';
 
 export const SESSION_COOKIE = 'pa_session';
 
@@ -39,8 +39,12 @@ export class AuthGuard implements CanActivate {
     if (actor.role === 'AUDITOR' && req.method !== 'GET' && !this.reflector.getAllAndOverride<boolean>(AUDITOR_WRITE_KEY, targets)) {
       throw new AppError('AUDITOR_READ_ONLY', {}, HttpStatus.FORBIDDEN);
     }
+    // The user list (who may use which system) is the main admin's alone.
+    if (this.reflector.getAllAndOverride<boolean>(MAIN_ADMIN_ONLY_KEY, targets) && actor.role !== 'SUPER_ADMIN') throw new AppError('FORBIDDEN', {}, HttpStatus.FORBIDDEN);
     const roles = this.reflector.getAllAndOverride<Role[]>(ROLES_KEY, targets);
-    if (roles && !roles.includes(actor.role)) throw new AppError('FORBIDDEN', {}, HttpStatus.FORBIDDEN);
+    // लेखा एडमिन may do everything the main admin may do inside Lekha.
+    const allowed = !roles || roles.includes(actor.role) || (actor.role === 'LEKHA_ADMIN' && roles.includes('SUPER_ADMIN'));
+    if (!allowed) throw new AppError('FORBIDDEN', {}, HttpStatus.FORBIDDEN);
     return true;
   }
 }

@@ -5,14 +5,14 @@ import { fiscalYearFromStart, isValidPan, todayBs } from '@pa/core';
 import { PrismaService, type Tx } from '../prisma.service';
 import { allocations } from '../vouchers/ledger';
 import { AuditService } from '../audit/audit.service';
-import { Actor, AllowAuditorWrite, CurrentActor, JINSI_ROLES, Public, Roles } from '../common/actor';
+import { Actor, AllowAuditorWrite, CurrentActor, JINSI_ROLES, MainAdminOnly, Public, Roles } from '../common/actor';
 import { parse, zAmount, zBsDate } from '../common/zod';
 import { AppError, Conflict, NotFound } from '../common/errors';
 import { adDate, findFiscalYear } from './fiscal';
 import { assertStrongPassword, hashPassword } from '../auth/auth.service';
 
 const str = (max = 300) => z.string().trim().max(max);
-const zRole = z.enum(['SUPER_ADMIN', 'ACCOUNTANT', 'AUDITOR', 'JINSI']);
+const zRole = z.enum(['SUPER_ADMIN', 'LEKHA_ADMIN', 'ACCOUNTANT', 'AUDITOR', 'JINSI']);
 const zJinsiRole = z.enum(JINSI_ROLES);
 /** The Jinsi role stored for a user: required for JINSI (जिन्सी खाता मात्र), never set for the others. */
 function jinsiRoleFor(role: z.infer<typeof zRole>, jinsiRole: string | null): string | null {
@@ -554,6 +554,7 @@ export class MasterController {
 
   // ───────── users ─────────
   @Roles('SUPER_ADMIN')
+  @MainAdminOnly()
   @Get('users')
   users(@CurrentActor() a: Actor) {
     return this.prisma.user.findMany({
@@ -564,6 +565,7 @@ export class MasterController {
   }
 
   @Roles('SUPER_ADMIN')
+  @MainAdminOnly()
   @Post('users')
   async createUser(@CurrentActor() a: Actor, @Body() body: unknown) {
     const p = parse(z.object({ username: z.string().trim().toLowerCase().regex(/^[a-z0-9_.]{3,40}$/), password: z.string().max(200), fullName: str().min(1), post: str(), role: zRole, jinsiRole: zJinsiRole.nullish() }), body);
@@ -580,6 +582,7 @@ export class MasterController {
   }
 
   @Roles('SUPER_ADMIN')
+  @MainAdminOnly()
   @Patch('users/:id')
   async updateUser(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const p = parse(z.object({ fullName: str().min(1), post: str(), role: zRole, jinsiRole: zJinsiRole.nullable(), active: z.boolean(), password: z.string().max(200), unlock: z.boolean() }).partial(), body);

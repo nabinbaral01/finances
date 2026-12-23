@@ -22,7 +22,7 @@ const en: typeof ne = {
     noData: 'Nothing to show', remaining: 'Remaining', allocated: 'Allocated', spent: 'Spent', pending: 'In process', reserved: 'Held (Jinsi)', reservedHint: 'Budget held for approved Jinsi Khata purchase orders. Already taken off the remaining budget.', today: 'Today', status: 'Status', type: 'Type',
   },
   login: { title: 'Sign in', username: 'Username', password: 'Password', signIn: 'Sign in' },
-  role: { SUPER_ADMIN: 'Head (Super Admin)', ACCOUNTANT: 'Accountant', AUDITOR: 'Auditor', JINSI: 'Jinsi Khata only' },
+  role: { SUPER_ADMIN: 'Head (Super Admin)', LEKHA_ADMIN: 'Accounts admin (accounts only, full control)', ACCOUNTANT: 'Accountant', AUDITOR: 'Auditor', JINSI: 'Jinsi Khata only' },
   jinsiRole: { ADMIN: 'Jinsi admin', STOREKEEPER: 'Storekeeper', REQUESTER: 'Requester', RECOMMENDER: 'Recommender', APPROVER: 'Approver', FINANCE: 'Finance', AUDITOR: 'Auditor (Jinsi)' },
   status: { DRAFT: 'Draft', SUBMITTED: 'Submitted', APPROVED: 'Approved', CANCELLED: 'Cancelled', REJECTED: 'Sent back', PAID: 'Paid' },
   vtype: { NORMAL: 'Normal', ADJUSTMENT: 'Adjustment', REVERSAL: 'Reversal' },

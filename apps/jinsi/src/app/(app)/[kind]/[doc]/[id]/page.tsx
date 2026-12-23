@@ -63,8 +63,14 @@ export default async function DocPage({ params }: { params: Promise<{ kind: stri
   // Lekha: fund and बजेट रोक्का of an order, and where the accountant's payment of a सिफारिस stands (never the bank).
   const lekha = (type === "PURCHASE_ORDER" || type === "PAYMENT") && user.role !== "REQUESTER" ? await lekhaDocStatus(type, doc) : null;
   const late = type === "RECEIPT" ? daysBetween(isoOf(doc.receivedDate), isoOf(doc.date)) : 0;
-  const waiting = doc.status === "DRAFT" && type === "REQUISITION" && !doc.storeDecision ? "स्टोरकिपरको मौज्दात जाँच र सिफारिस बाँकी छ।" : doc.status === "DRAFT" ? "सिफारिस बाँकी छ।"
-    : doc.status === "RECOMMENDED" ? (type === "PURCHASE_ORDER" && !doc.financeById ? "आर्थिक प्रशासन शाखाको बजेट पुष्टि बाँकी छ।" : type === "REQUISITION" && !doc.storeDecision ? "स्टोरकिपरको मौज्दात जाँच बाँकी छ।" : "स्वीकृति बाँकी छ।") : null;
+  // What the document waits for, and who does it: a user who cannot take that step is told who can.
+  const pending = doc.status === "DRAFT" && type === "REQUISITION" && !doc.storeDecision ? { text: "स्टोरकिपरको मौज्दात जाँच र सिफारिस बाँकी छ।", who: "स्टोरकिपर", step: "store" }
+    : doc.status === "DRAFT" ? { text: "सिफारिस बाँकी छ।", who: "सिफारिस गर्ने", step: "recommend" }
+    : doc.status === "RECOMMENDED" ? (type === "PURCHASE_ORDER" && !doc.financeById ? { text: "आर्थिक प्रशासन शाखाको बजेट पुष्टि बाँकी छ।", who: "आर्थिक प्रशासन", step: "finance" }
+      : type === "REQUISITION" && !doc.storeDecision ? { text: "स्टोरकिपरको मौज्दात जाँच बाँकी छ।", who: "स्टोरकिपर", step: "store" }
+      : { text: "स्वीकृति बाँकी छ।", who: "स्वीकृत गर्ने", step: "approve" }) : null;
+  const waiting = pending && (actions.includes(pending.step as (typeof actions)[number]) ? pending.text
+    : `${pending.text} यो काम "${pending.who}" भूमिकाको प्रयोगकर्ता वा एडमिनले यही पेज खोलेर गर्नुहुन्छ${doc.preparedById === user.id ? " (तयार गर्नेले आफैं गर्न मिल्दैन)" : ""}।`);
 
   return (
     <>

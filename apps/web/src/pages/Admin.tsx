@@ -52,12 +52,15 @@ export default function Admin() {
   // A link may ask for a tab, e.g. the voucher's empty logo box opens 'org'.
   const asked = (useLocation().state as { tab?: (typeof TABS)[number] } | null)?.tab;
   const [tab, setTab] = useState<(typeof TABS)[number]>(asked ?? 'budget');
+  // The user list (who may use which system) is the main admin's alone; लेखा एडमिन has every other tab.
+  const { can } = useSession();
+  const tabs = TABS.filter((k) => k !== 'users' || can.main);
   return (
     <div>
       <Breadcrumb items={[{ label: t('nav.admin') }]} />
       <PageTitle>{t('nav.admin')}</PageTitle>
       <nav className="no-print mb-4 flex gap-1 overflow-x-auto border-b border-border">
-        {TABS.map((k) => (
+        {tabs.map((k) => (
           <button key={k} onClick={() => setTab(k)} className={cx('whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium', tab === k ? 'border-primary text-primary' : 'border-transparent text-subtle hover:text-fg')}>
             {k === 'payees' ? t('entry.payee') : k === 'correct' ? t('correct.tab') : t(`admin.${k}`)}
           </button>
@@ -74,7 +77,7 @@ export default function Admin() {
         </div>
       )}
       {tab === 'periods' && <PeriodsTab />}
-      {tab === 'users' && <UsersTab />}
+      {tab === 'users' && can.main && <UsersTab />}
       {tab === 'taxes' && <TaxTab />}
       {tab === 'accounts' && <AccountsTab />}
       {tab === 'payees' && <PayeesTab />}
@@ -764,7 +767,7 @@ function UsersTab() {
           </Field>
           <Field label={t('admin.role')}>
             <Select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>
-              {(['SUPER_ADMIN', 'ACCOUNTANT', 'AUDITOR', 'JINSI'] as const).map((k) => (
+              {(['SUPER_ADMIN', 'LEKHA_ADMIN', 'ACCOUNTANT', 'AUDITOR', 'JINSI'] as const).map((k) => (
                 <option key={k} value={k}>
                   {t(`role.${k}`)}
                 </option>
@@ -803,7 +806,7 @@ function UsersTab() {
                   {u.fullName} <span className="text-subtle">{u.post}</span>
                 </td>
                 <td className="px-3 py-2">
-                  <Badge tone={u.role === 'SUPER_ADMIN' ? 'primary' : 'neutral'}>{t(`role.${u.role}`)}</Badge>
+                  <Badge tone={u.role === 'SUPER_ADMIN' || u.role === 'LEKHA_ADMIN' ? 'primary' : 'neutral'}>{t(`role.${u.role}`)}</Badge>
                   {u.role === 'JINSI' && (
                     <Select
                       aria-label={`${t('admin.jinsiRole')} — ${u.username}`}

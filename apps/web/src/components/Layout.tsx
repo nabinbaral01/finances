@@ -71,7 +71,7 @@ export function TopBar() {
             </Link>
           )}
           {/* Only the main admin heads both systems. A plain link: Jinsi Khata is another app on this site. */}
-          {can.admin && (
+          {can.main && (
             <a href="/jinsi/" title={t('nav.jinsi')} className="flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 hover:bg-muted">
               <Boxes className="h-4 w-4" />
               <span className="hidden md:inline">{t('nav.jinsi')}</span>

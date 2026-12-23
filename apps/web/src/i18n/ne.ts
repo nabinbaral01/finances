@@ -20,7 +20,7 @@ const ne = {
     noData: 'कुनै विवरण छैन', remaining: 'बाँकी', allocated: 'विनियोजित', spent: 'खर्च', pending: 'प्रक्रियामा', reserved: 'रोक्का (जिन्सी)', reservedHint: 'जिन्सी खाताका स्वीकृत खरिद आदेशका लागि रोक्का बजेट। बाँकीबाट घटाइएको छ।', today: 'आज', status: 'अवस्था', type: 'प्रकार',
   },
   login: { title: 'प्रणालीमा प्रवेश', username: 'प्रयोगकर्ता नाम', password: 'पासवर्ड', signIn: 'प्रवेश गर्नुहोस्' },
-  role: { SUPER_ADMIN: 'प्रमुख (सुपर एडमिन)', ACCOUNTANT: 'लेखा', AUDITOR: 'लेखापरीक्षक', JINSI: 'जिन्सी खाता मात्र' },
+  role: { SUPER_ADMIN: 'प्रमुख (सुपर एडमिन)', LEKHA_ADMIN: 'लेखा एडमिन (लेखा मात्र, पूरा अधिकार)', ACCOUNTANT: 'लेखा', AUDITOR: 'लेखापरीक्षक', JINSI: 'जिन्सी खाता मात्र' },
   jinsiRole: { ADMIN: 'जिन्सी एडमिन', STOREKEEPER: 'स्टोरकिपर', REQUESTER: 'माग गर्ने कर्मचारी', RECOMMENDER: 'सिफारिस गर्ने', APPROVER: 'स्वीकृत गर्ने', FINANCE: 'आर्थिक प्रशासन', AUDITOR: 'लेखापरीक्षक (जिन्सी)' },
   status: { DRAFT: 'मस्यौदा', SUBMITTED: 'पेस भएको', APPROVED: 'स्वीकृत', CANCELLED: 'रद्द', REJECTED: 'फिर्ता', PAID: 'भुक्तानी भएको' },
   vtype: { NORMAL: 'साधारण', ADJUSTMENT: 'समायोजन', REVERSAL: 'फिर्ता समायोजन' },

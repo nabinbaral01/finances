@@ -16,6 +16,7 @@ enum Role {
   ACCOUNTANT
   AUDITOR
   JINSI // जिन्सी खाता मात्र: Jinsi Khata with User.jinsiRole; the Lekha API refuses them
+  LEKHA_ADMIN // लेखा एडमिन: every power of the main admin inside Lekha, but no Jinsi Khata and no user management
 }
 
 enum FundSource {

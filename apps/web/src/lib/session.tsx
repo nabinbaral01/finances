@@ -13,7 +13,7 @@ interface Session {
   fy: FiscalYear | undefined;
   setFyId: (id: string) => void;
   fundBy: (source: string, nature: string) => Fund | undefined;
-  can: { write: boolean; admin: boolean };
+  can: { write: boolean; admin: boolean; main: boolean };
 }
 const Ctx = createContext<Session>(null as unknown as Session);
 
@@ -60,7 +60,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     fy,
     setFyId,
     fundBy: (source, nature) => meta.data?.funds.find((f) => f.source === source.toUpperCase() && f.nature === nature.toUpperCase()),
-    can: { write: user?.role === 'SUPER_ADMIN' || user?.role === 'ACCOUNTANT', admin: user?.role === 'SUPER_ADMIN' },
+    // admin: Lekha's admin powers (main admin or लेखा एडमिन); main: the main admin, the only one who sees Jinsi Khata and the user list.
+    can: { write: user?.role === 'SUPER_ADMIN' || user?.role === 'LEKHA_ADMIN' || user?.role === 'ACCOUNTANT', admin: user?.role === 'SUPER_ADMIN' || user?.role === 'LEKHA_ADMIN', main: user?.role === 'SUPER_ADMIN' },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

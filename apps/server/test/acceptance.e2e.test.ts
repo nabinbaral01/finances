@@ -1268,3 +1268,27 @@ describe('भौचर मेटाउने (to the recycle bin, with the reaso
     expect(group.map((v) => v.id)).toContain(deposit.id);
   });
 });
+
+describe('लेखा एडमिन (LEKHA_ADMIN): full control of Lekha only', () => {
+  test('has every Lekha admin power, but not the user list and not Jinsi Khata', async () => {
+    const u = await as('admin').post('/users', { username: 'lekha.admin', password: 'Lekha67890', fullName: 'लेखा एडमिन', post: '', role: 'LEKHA_ADMIN' });
+    expect(u.status).toBe(201);
+    expect(u.body).toMatchObject({ role: 'LEKHA_ADMIN', jinsiRole: null });
+    tok.lekhaAdmin = await login('lekha.admin', 'Lekha67890');
+    // main-admin powers inside Lekha
+    expect((await as('lekhaAdmin').post('/sub-heads', { code: '3510099', nameNe: 'लेखा एडमिन परीक्षण' })).status).toBe(201);
+    expect((await as('lekhaAdmin').get('/recycle-bin')).status).toBe(200);
+    expect((await as('lekhaAdmin').get('/audit')).status).toBe(200);
+    const heads = (await as('admin').get('/accounts?kind=REVENUE')).body as { id: string; nameNe: string }[];
+    const ticket = heads.find((h) => h.nameNe === 'प्रवेश/टिकट शुल्क')!;
+    const c = await as('lekhaAdmin').post(`/funds/${fund}/vouchers`, { dateBs: '2082.06.30', narration: 'परीक्षण', mode: 'RECEIPT', receipt: { revenueAccountId: ticket.id, depositTo: 'BANK', amount: '10', receivedFrom: 'x', receiptNo: '' } });
+    expect(c.status).toBe(201);
+    await as('lekhaAdmin').post(`/vouchers/${c.body.id}/submit`).expect(201);
+    expect((await as('lekhaAdmin').post(`/recycle-bin/voucher/${c.body.id}`, { reason: 'परीक्षण पछि हटाइएको', password: 'Lekha67890' })).status).toBe(201);
+    // the user list (who may use which system) stays with the main admin
+    expect((await as('lekhaAdmin').get('/users')).status).toBe(403);
+    expect((await as('lekhaAdmin').post('/users', { username: 'sneak', password: 'Sneak12345', fullName: 'x', post: '', role: 'SUPER_ADMIN' })).status).toBe(403);
+    // no Jinsi Khata: its login carries no Jinsi role
+    expect((await as('lekhaAdmin').get('/auth/me')).body).toMatchObject({ role: 'LEKHA_ADMIN', jinsiRole: null });
+  });
+});

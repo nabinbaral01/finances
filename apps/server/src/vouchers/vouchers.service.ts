@@ -9,7 +9,7 @@ import { depositNarration } from './numbering';
 import { listAdvances, settledOf } from './advances';
 import { AuditService } from '../audit/audit.service';
 import { AppError, Conflict, Forbidden, NotFound } from '../common/errors';
-import type { Actor } from '../common/actor';
+import { isLekhaAdmin, type Actor } from '../common/actor';
 import { accountBalance, allocations, expenseByStatus, netByAccount, openings, reservedByAccount, voucherHeads } from './ledger';
 import { adDate, findFiscalYear, assertPeriodOpen } from '../master/fiscal';
 
@@ -410,7 +410,7 @@ export class VouchersService {
   async assertBudget(tx: Tx, v: Parameters<VouchersService['budgetShortfalls']>[1], actor: Actor, overrideReason?: string | null) {
     const short = await this.budgetShortfalls(tx, v);
     if (!short.length) return null;
-    if (actor.role === 'SUPER_ADMIN' && overrideReason && overrideReason.trim().length >= 5) return overrideReason.trim();
+    if (isLekhaAdmin(actor.role) && overrideReason && overrideReason.trim().length >= 5) return overrideReason.trim();
     const accs = await this.accountsById(tx, actor.orgId, short.map((s) => s.accountId));
     throw new AppError(
       'BUDGET_EXCEEDED',
@@ -494,7 +494,7 @@ export class VouchersService {
   }
 
   private assertOwnerOrAdmin(actor: Actor, v: { preparedById: string }) {
-    if (actor.role !== 'SUPER_ADMIN' && v.preparedById !== actor.userId) throw Forbidden('VOUCHER_NOT_OWNER');
+    if (!isLekhaAdmin(actor.role) && v.preparedById !== actor.userId) throw Forbidden('VOUCHER_NOT_OWNER');
   }
 
   /** Optimistic lock: refuses to act on a voucher someone else changed meanwhile. */
