@@ -15,7 +15,7 @@ interface Item { id: string; fundId: string; number: number | null; dateBs: stri
  * advance ↔ settlement), goes to the recycle bin with the reason. It leaves every book at once, and can be put back
  * from Settings → recycle bin.
  */
-export function DeleteVoucher({ id, back }: { id: string; back: string }) {
+export function DeleteVoucher({ id, back, className }: { id: string; back: string; className?: string }) {
   const { t } = useTranslation();
   const { can, meta } = useSession();
   const { digits, money, name } = useFmt();
@@ -45,7 +45,8 @@ export function DeleteVoucher({ id, back }: { id: string; back: string }) {
   };
   return (
     <>
-      <Button type="button" variant="danger" onClick={() => setOpen(true)}>
+      {/* Outlined, not filled: a quiet button beside the everyday ones; the dialog asks before anything happens. */}
+      <Button type="button" variant="secondary" className={`!border-danger/50 !text-danger hover:!bg-danger-soft ${className ?? ""}`} onClick={() => setOpen(true)}>
         <Trash2 className="h-4 w-4" /> {t('deleteVoucher.button')}
       </Button>
       <Modal open={open} onClose={close} title={t('deleteVoucher.title')} wide>

@@ -226,8 +226,6 @@ export function VoucherView() {
                 <Pencil className="h-4 w-4" /> {t('correct.title')}
               </Button>
             )}
-            {/* Main admin: a voucher entered by mistake goes to the recycle bin, with the reason. */}
-            <DeleteVoucher id={v.id} back={`${base}/vouchers`} />
             {v.status === 'APPROVED' && !v.paidAt && can.write && v.mode !== 'RECEIPT' && (
               <Button variant="secondary" onClick={() => (setErr(null), setAction('paid'))}>
                 <Wallet className="h-4 w-4" /> {t('common.markPaid')}
@@ -236,6 +234,8 @@ export function VoucherView() {
             <Button variant="secondary" onClick={print}>
               <Printer className="h-4 w-4" /> {t('common.print')}
             </Button>
+            {/* Main admin: a voucher entered by mistake goes to the recycle bin, with the reason. Last, and quiet. */}
+            <DeleteVoucher id={v.id} back={`${base}/vouchers`} />
           </>
         }
       >

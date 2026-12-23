@@ -826,7 +826,7 @@ export default function VoucherEntry() {
           </Button>
           {correcting ? (
             <>
-              <DeleteVoucher id={existing.data.id} back={`${base}/vouchers`} />
+              <DeleteVoucher id={existing.data.id} back={`${base}/vouchers`} className="sm:order-first sm:mr-auto" />
               <Button type="button" onClick={() => setCorrectOpen(true)}>
                 <Save className="h-4 w-4" /> {t('correct.save')}
               </Button>

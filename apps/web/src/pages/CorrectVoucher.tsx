@@ -98,7 +98,7 @@ function Short({ v }: { v: V }) {
             <Textarea value={f.narration} onChange={(e) => setF({ ...f, narration: e.target.value })} />
           </Field>
           <div className="flex justify-end gap-2 sm:col-span-2">
-            <DeleteVoucher id={v.id} back={`${base}/vouchers`} />
+            <DeleteVoucher id={v.id} back={`${base}/vouchers`} className="mr-auto" />
             <Button disabled={!f.narration.trim() || !f.dateBs || (income && (!f.head || !f.amount || !f.receivedFrom.trim()))}>
               <Save className="h-4 w-4" /> {t('correct.save')}
             </Button>
