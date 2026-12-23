@@ -12,6 +12,7 @@ import { FundCrumb, useFund } from '../components/Layout';
 import { BsDateInput } from '../components/BsDateInput';
 import { CorrectDialog } from '../components/CorrectDialog';
 import { Button, Card, Combobox, ErrorBox, Field, Input, PageTitle, Select, Spinner, Textarea } from '../components/ui';
+import { DeleteVoucher } from '../components/DeleteVoucher';
 import VoucherEntry from './VoucherEntry';
 
 interface Line { accountKind: string; accountId: string; side: 'DR' | 'CR'; amount: string }
@@ -96,7 +97,8 @@ function Short({ v }: { v: V }) {
           <Field required label={t('voucher.narration')} className="sm:col-span-2">
             <Textarea value={f.narration} onChange={(e) => setF({ ...f, narration: e.target.value })} />
           </Field>
-          <div className="flex justify-end sm:col-span-2">
+          <div className="flex justify-end gap-2 sm:col-span-2">
+            <DeleteVoucher id={v.id} back={`${base}/vouchers`} />
             <Button disabled={!f.narration.trim() || !f.dateBs || (income && (!f.head || !f.amount || !f.receivedFrom.trim()))}>
               <Save className="h-4 w-4" /> {t('correct.save')}
             </Button>

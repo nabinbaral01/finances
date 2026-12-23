@@ -18,6 +18,7 @@ import { CorrectDialog } from '../components/CorrectDialog';
 import { RemovePayee } from '../components/RemovePayee';
 import { TaxDepositSection, useTaxDeposit } from '../components/TaxDeposit';
 import { Badge, Button, Card, Combobox, cx, ErrorBox, Field, Input, Modal, PageTitle, Select, Spinner, Textarea } from '../components/ui';
+import { DeleteVoucher } from '../components/DeleteVoucher';
 
 interface PayRow {
   payeeId: string | null;
@@ -824,9 +825,12 @@ export default function VoucherEntry() {
             <Eye className="h-4 w-4" /> {t('common.preview')}
           </Button>
           {correcting ? (
-            <Button type="button" onClick={() => setCorrectOpen(true)}>
-              <Save className="h-4 w-4" /> {t('correct.save')}
-            </Button>
+            <>
+              <DeleteVoucher id={existing.data.id} back={`${base}/vouchers`} />
+              <Button type="button" onClick={() => setCorrectOpen(true)}>
+                <Save className="h-4 w-4" /> {t('correct.save')}
+              </Button>
+            </>
           ) : (
             <>
               <Button type="button" variant="secondary" busy={busy === 'save'} onClick={() => act('save')}>

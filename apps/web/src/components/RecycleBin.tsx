@@ -8,7 +8,7 @@ import { useSession } from '../lib/session';
 import { useFmt } from '../lib/prefs';
 import { Badge, Button, Card, Confirm, cx, ErrorBox, Field, Input, Modal, Spinner } from './ui';
 
-interface Batch { id: string; removedBy: string; removedAt: string; voucherCount: number; partial: boolean }
+interface Batch { id: string; removedBy: string; removedAt: string; voucherCount: number; partial: boolean; reason: string }
 interface BinVoucher { id: string; group: string[]; fundId: string; number: number | null; dateBs: string; status: string; narration: string; totalAmount: string }
 
 /** Settings → start afresh: moves every voucher to the recycle bin; budgets and settings stay. */
@@ -89,6 +89,9 @@ export function RecycleBin() {
               <div className="font-medium">{t('admin.binCount', { n: digits(b.voucherCount) })}</div>
               <div className="text-subtle">
                 {digits(when(b.removedAt))} · {t('admin.binBy')}: {b.removedBy}
+              </div>
+              <div className={b.reason ? 'text-sm' : 'hidden'}>
+                <span className="font-medium">{t('deleteVoucher.reason')}:</span> {b.reason}
               </div>
             </div>
             <div className="flex gap-2">

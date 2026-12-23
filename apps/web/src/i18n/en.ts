@@ -177,6 +177,12 @@ const en: typeof ne = {
     reservations: 'Budget held for purchase orders', release: 'Release hold', released: 'Released', reason: 'Reason',
     releaseHint: 'The remaining hold of {{amount}} is released and can be spent elsewhere. The Jinsi purchase order itself is not changed.',
   },
+  deleteVoucher: {
+    button: 'Delete', title: 'Delete voucher (to the recycle bin)', confirm: 'Delete',
+    help: 'The voucher leaves the bank-cash book, ledgers, budget, tax and every report, and goes to the recycle bin with the reason. If it was a mistake, put it back from Settings → start afresh / recycle bin. If it held the last number, the next voucher takes that number; for one in the middle, use "Voucher numbers" to close the gap.',
+    together: 'These {{n}} vouchers go together, because one cannot stand without the other (tax deposit, reversal or advance settlement).',
+    reason: 'Reason for deleting', reasonHint: 'For example: the same income entered twice. At least 5 characters.',
+  },
   errors: {
     NETWORK: 'Cannot reach the server. Check the network connection.',
     ERROR: 'Something went wrong. Please try again.',
@@ -193,6 +199,7 @@ const en: typeof ne = {
     LOGIN_LOCKED: 'Account locked for 30 minutes after 5 wrong passwords. Ask the Head to unlock it.',
     PASSWORD_WEAK: 'Password must be at least 8 characters with letters and digits.',
     PASSWORD_CURRENT_WRONG: 'Current password is wrong.',
+    REASON_REQUIRED: 'Write a reason of at least 5 characters.',
     VOUCHER_INVALID: 'The voucher has errors. Fix the points below.',
     VOUCHER_WARNINGS: 'Please check:',
     VOUCHER_UNBALANCED: 'Total debit does not equal total credit. Fix the difference.',

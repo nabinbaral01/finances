@@ -1214,3 +1214,57 @@ describe('लगइन पृष्ठको फोटो', () => {
     expect((await http().get('/api/login-info')).body.loginImage).toBeNull();
   });
 });
+
+describe('भौचर मेटाउने (to the recycle bin, with the reason)', () => {
+  test('a voucher entered twice is deleted from every book with its reason, its number is reused, and it can be put back', async () => {
+    const heads = (await as('admin').get('/accounts?kind=REVENUE')).body as { id: string; nameNe: string }[];
+    const ticket = heads.find((h) => h.nameNe === 'प्रवेश/टिकट शुल्क')!;
+    const income = { dateBs: '2082.06.30', narration: 'QR (दोहोरो)', mode: 'RECEIPT', receipt: { revenueAccountId: ticket.id, depositTo: 'BANK', amount: '361260.94', receivedFrom: 'QR', receiptNo: '' } };
+    const make = async () => {
+      const c = await as('lekha').post(`/funds/${fund}/vouchers`, income);
+      return (await as('lekha').post(`/vouchers/${c.body.id}/submit`)).body as { id: string; number: number };
+    };
+    const bank0 = await bankBalance();
+    const first = await make(), twice = await make();
+    expect(twice.number).toBe(first.number + 1);
+    expect(parseAmount(await bankBalance()) - parseAmount(bank0)).toBe(2n * 36126094n);
+
+    // Only the main admin, with a reason and the password.
+    expect((await as('lekha').post(`/recycle-bin/voucher/${twice.id}`, { reason: 'दोहोरो चढेको', password: 'Lekha12345' })).status).toBe(403);
+    expect((await as('admin').post(`/recycle-bin/voucher/${twice.id}`, { reason: 'x', password: 'Admin12345' })).status).toBe(400);
+    expect((await as('admin').post(`/recycle-bin/voucher/${twice.id}`, { reason: 'दोहोरो चढेको', password: 'wrong' })).body.code).toBe('PASSWORD_CURRENT_WRONG');
+    const preview = (await as('admin').get(`/recycle-bin/voucher/${twice.id}`)).body;
+    expect(preview.map((v: { id: string }) => v.id)).toEqual([twice.id]);
+
+    const del = await as('admin').post(`/recycle-bin/voucher/${twice.id}`, { reason: 'एउटै QR आम्दानी दुई पटक चढेको', password: 'Admin12345' });
+    expect(del.status).toBe(201);
+    expect((await as('admin').get(`/vouchers/${twice.id}`)).status).toBe(404);
+    expect(parseAmount(await bankBalance()) - parseAmount(bank0)).toBe(36126094n); // gone from the bank-cash book
+    const bin = (await as('admin').get('/recycle-bin')).body.batches.find((b: { id: string }) => b.id === del.body.id);
+    expect(bin).toMatchObject({ voucherCount: 1, reason: 'एउटै QR आम्दानी दुई पटक चढेको' });
+
+    // It held the last number: the next voucher takes it, no gap.
+    const next = await make();
+    expect(next.number).toBe(twice.number);
+    await as('admin').post(`/recycle-bin/voucher/${next.id}`, { reason: 'परीक्षण पछि हटाइएको', password: 'Admin12345' }).expect(201);
+
+    // Put back from the bin.
+    const back = await as('admin').post(`/recycle-bin/${del.body.id}/restore`);
+    expect(back.body).toMatchObject({ count: 1, left: 0 });
+    expect(parseAmount(await bankBalance()) - parseAmount(bank0)).toBe(2n * 36126094n);
+    const log = (await as('auditor').get('/audit?entity=RecycleBin&pageSize=50')).body.items.map((x: { action: string }) => x.action);
+    expect(log).toEqual(expect.arrayContaining(['DELETE_VOUCHER', 'RESTORE_VOUCHERS']));
+    expect((await as('auditor').get('/audit/verify')).body.intact).toBe(true);
+    // tidy up: the restored duplicate and the first one leave again
+    await as('admin').post(`/recycle-bin/voucher/${twice.id}`, { reason: 'परीक्षण पछि हटाइएको', password: 'Admin12345' }).expect(201);
+    await as('admin').post(`/recycle-bin/voucher/${first.id}`, { reason: 'परीक्षण पछि हटाइएको', password: 'Admin12345' }).expect(201);
+  });
+
+  test('a tax deposit goes together with the payment it deposits', async () => {
+    const all = (await as('admin').get(`/funds/${fund}/vouchers?fy=${fy}&status=APPROVED&pageSize=200`)).body.items as { id: string; mode: string }[];
+    const deposit = all.find((v) => v.mode === 'TAX_DEPOSIT')!;
+    const group = (await as('admin').get(`/recycle-bin/voucher/${deposit.id}`)).body as { id: string }[];
+    expect(group.length).toBeGreaterThan(1); // the payment(s) whose tax it deposited come along
+    expect(group.map((v) => v.id)).toContain(deposit.id);
+  });
+});

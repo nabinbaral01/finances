@@ -61,7 +61,7 @@ export class RecycleController {
   async list(@CurrentActor() a: Actor) {
     const [current, batches] = await Promise.all([
       this.prisma.voucher.count({ where: { orgId: a.orgId } }),
-      this.prisma.recycleBatch.findMany({ where: { orgId: a.orgId }, orderBy: { removedAt: 'desc' }, select: { id: true, removedBy: true, removedAt: true, voucherCount: true, partial: true } }),
+      this.prisma.recycleBatch.findMany({ where: { orgId: a.orgId }, orderBy: { removedAt: 'desc' }, select: { id: true, removedBy: true, removedAt: true, voucherCount: true, partial: true, reason: true } }),
     ]);
     return { current, batches };
   }
@@ -101,6 +101,72 @@ export class RecycleController {
       await this.audit.record(tx, a, 'CLEAR_VOUCHERS', 'RecycleBin', batch.id, { count, ids }, { count: 0 });
       return { id: batch.id, count };
     }, LONG);
+  }
+
+  /** What deleting this voucher takes along: vouchers that cannot stand without it (tax deposit, reversal, advance ↔ settlement). */
+  @Get('voucher/:id')
+  async deletePreview(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    const vouchers = await this.groupOf(this.prisma, a, id);
+    return vouchers
+      .map((v) => ({ id: v.id, fundId: v.fundId, number: v.number, dateBs: v.dateBs, status: v.status, narration: v.narration, totalAmount: toDecimalString(v.totalAmount) }))
+      .sort((x, y) => x.dateBs.localeCompare(y.dateBs) || (x.number ?? 1e9) - (y.number ?? 1e9));
+  }
+
+  /**
+   * मेटाउनुहोस्: one voucher (with what cannot stand without it) goes to the recycle bin, with the reason. Every book is
+   * built from vouchers, so it leaves the bank-cash book, ledgers, budget, TDS and reports at once. It can be put back
+   * from the bin. When it held the last number(s), the series continues from there, so no gap is left.
+   */
+  @Post('voucher/:id')
+  async deleteVoucher(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const { reason, password } = parse(z.object({ reason: z.string().trim().min(5, 'E_REASON_REQUIRED').max(500), password: z.string().max(200) }), body);
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: a.userId } });
+    await assertPassword(this.prisma, a.userId, password);
+    return this.prisma.$transaction(async (tx) => {
+      await this.lock(tx, a);
+      const vouchers = await this.groupOf(tx, a, id);
+      await this.assertOpen(tx, vouchers);
+      const ids = vouchers.map((v) => v.id);
+      const series = [...new Map(vouchers.map((v) => [v.fundId + v.fiscalYearId, { fundId: v.fundId, fiscalYearId: v.fiscalYearId }])).values()];
+      const counters = await tx.voucherCounter.findMany({ where: { OR: series } });
+      const batch = await tx.recycleBatch.create({
+        // partial: put back one by one or all, a voucher gets the next free number if its own was used meanwhile.
+        data: { orgId: a.orgId, removedById: a.userId, removedBy: user.fullName, voucherCount: ids.length, partial: true, reason, refIds: refs(vouchers), data: toPlain({ vouchers, counters }) as Prisma.InputJsonValue },
+        select: { id: true },
+      });
+      const { count } = await tx.voucher.deleteMany({ where: { id: { in: ids } } });
+      if (count !== ids.length) throw Conflict('VOUCHER_STALE');
+      // The last number(s) taken away: the next voucher takes it again, so the series has no gap.
+      for (const s of series) {
+        const gone = vouchers.filter((v) => v.fundId === s.fundId && v.fiscalYearId === s.fiscalYearId && v.number !== null).map((v) => v.number!);
+        if (!gone.length) continue;
+        const top = await tx.voucher.aggregate({ where: { ...s, number: { not: null } }, _max: { number: true } });
+        const next = top._max.number !== null ? top._max.number + 1 : Math.min(...gone);
+        const c = counters.find((x) => x.fundId === s.fundId && x.fiscalYearId === s.fiscalYearId);
+        if (c && next < c.nextNumber) await tx.voucherCounter.update({ where: { fundId_fiscalYearId: s }, data: { nextNumber: next } });
+      }
+      await this.audit.record(tx, a, 'DELETE_VOUCHER', 'RecycleBin', batch.id, { vouchers: vouchers.map((v) => ({ id: v.id, number: v.number, dateBs: v.dateBs, narration: v.narration, totalAmount: v.totalAmount })) }, { reason });
+      return { id: batch.id, count };
+    }, LONG);
+  }
+
+  /** The voucher and every voucher tied to it, found both ways: payment ↔ its tax deposit, reversal ↔ original, advance ↔ settlement. */
+  private async groupOf(tx: Tx, a: Actor, id: string) {
+    const include = { lines: true, payees: true, attachments: true } as const;
+    const first = await tx.voucher.findFirst({ where: { id, orgId: a.orgId }, include });
+    if (!first) throw NotFound('VOUCHER_NOT_FOUND');
+    const found = new Map([[first.id, first]]);
+    for (let todo = [first]; todo.length; ) {
+      const ids = todo.map((v) => v.id);
+      const out = todo.flatMap((v) => [...v.payees.map((p) => p.depositVoucherId), v.reversalOfId, v.advanceId]).filter((x): x is string => !!x);
+      const more = await tx.voucher.findMany({
+        where: { orgId: a.orgId, id: { notIn: [...found.keys()] }, OR: [{ id: { in: out } }, { reversalOfId: { in: ids } }, { advanceId: { in: ids } }, { payees: { some: { depositVoucherId: { in: ids } } } }] },
+        include,
+      });
+      more.forEach((v) => found.set(v.id, v));
+      todo = more;
+    }
+    return [...found.values()];
   }
 
   /**
