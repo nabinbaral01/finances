@@ -5,7 +5,7 @@ import { fiscalYearFromStart, isValidPan, todayBs } from '@pa/core';
 import { PrismaService, type Tx } from '../prisma.service';
 import { allocations } from '../vouchers/ledger';
 import { AuditService } from '../audit/audit.service';
-import { Actor, AllowAuditorWrite, CurrentActor, JINSI_ROLES, Roles } from '../common/actor';
+import { Actor, AllowAuditorWrite, CurrentActor, JINSI_ROLES, Public, Roles } from '../common/actor';
 import { parse, zAmount, zBsDate } from '../common/zod';
 import { AppError, Conflict, NotFound } from '../common/errors';
 import { adDate, findFiscalYear } from './fiscal';
@@ -35,7 +35,8 @@ export class MasterController {
     const current = fiscalYears.find((f) => f.startBs <= today && today <= f.endBs) ?? fiscalYears[0] ?? null;
     const subHeads = await this.prisma.budgetSubHead.findMany({ where: { orgId: a.orgId }, orderBy: { code: 'asc' } });
     const taxRules = await this.currentTaxRules(a.orgId);
-    const { licenseKey: _l, ...orgPublic } = org;
+    // The login photo is fetched on its own (login-info): it is large and rarely needed.
+    const { licenseKey: _l, loginImage: _i, ...orgPublic } = org;
     return { org: orgPublic, funds, fiscalYears, currentFiscalYearId: current?.id ?? null, todayBs: today, subHeads, taxRules };
   }
 
@@ -85,6 +86,31 @@ export class MasterController {
       await this.audit.record(tx, a, 'UPDATE', 'Organization', a.orgId, { logo: before.logo ? `image (${before.logo.length} bytes)` : null }, { logo: logo ? `image (${logo.length} bytes)` : null });
       return { ok: true };
     });
+  }
+
+  /** लगइन पृष्ठको फोटो (e.g. पाथीभरा माता): like the logo, a shrunk data: URL or null to remove it. */
+  @Roles('SUPER_ADMIN')
+  @Put('organization/login-image')
+  async setLoginImage(@CurrentActor() a: Actor, @Body() body: unknown) {
+    const { image } = parse(
+      z.object({ image: z.string().max(400_000).regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'E_LOGO_INVALID').nullable() }),
+      body,
+    );
+    return this.prisma.$transaction(async (tx) => {
+      const before = await tx.organization.findUniqueOrThrow({ where: { id: a.orgId }, select: { loginImage: true } });
+      await tx.organization.update({ where: { id: a.orgId }, data: { loginImage: image } });
+      const size = (x: string | null) => (x ? `image (${x.length} bytes)` : null);
+      await this.audit.record(tx, a, 'UPDATE', 'Organization', a.orgId, { loginImage: size(before.loginImage) }, { loginImage: size(image) });
+      return { ok: true };
+    });
+  }
+
+  /** What the login page shows before anyone signs in: the office's name, place and login photo. Nothing else. */
+  @Public()
+  @Get('login-info')
+  async loginInfo() {
+    const o = await this.prisma.organization.findFirst({ orderBy: { createdAt: 'asc' }, select: { nameNe: true, nameEn: true, districtNe: true, districtEn: true, loginImage: true } });
+    return o ?? { nameNe: '', nameEn: '', districtNe: '', districtEn: '', loginImage: null };
   }
 
   // ───────── fiscal years & period locks ─────────

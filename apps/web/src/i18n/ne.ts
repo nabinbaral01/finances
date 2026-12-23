@@ -118,7 +118,8 @@ const ne = {
   tds: { pendingTitle: 'जम्मा गर्न बाँकी कर कट्टी', deposit: 'कर जम्मा भौचर बनाउनुहोस्', selected: 'छानिएको', voucher: 'भौचर', gross: 'कुल रकम', depositing: 'जम्मा प्रक्रियामा', eftRef: 'राजस्व जम्मा संकेत नं.' },
   admin: {
     inactive: 'निष्क्रिय',
-    logo: 'संस्थाको लोगो', noLogo: 'लोगो छैन', uploadLogo: 'लोगो राख्नुहोस्', changeLogo: 'लोगो परिवर्तन', logoHelp: 'PNG वा JPG फोटो छान्नुहोस्। माथिको पट्टी, भौचर र प्रिन्ट हुने प्रतिवेदनमा देखिन्छ।',
+    logo: 'संस्थाको लोगो', noLogo: 'लोगो छैन', uploadLogo: 'लोगो राख्नुहोस्', changeLogo: 'लोगो परिवर्तन',
+    loginImage: 'लगइन पृष्ठको फोटो', noLoginImage: 'फोटो छैन', uploadLoginImage: 'फोटो राख्नुहोस्', changeLoginImage: 'फोटो परिवर्तन', loginImageHelp: 'लगइन पृष्ठमा गोलो फ्रेममा देखिन्छ (जस्तै पाथीभरा माताको फोटो)। लगइन नगरी सबैले देख्छन्। PNG, JPG वा WebP।', logoHelp: 'PNG वा JPG फोटो छान्नुहोस्। माथिको पट्टी, भौचर र प्रिन्ट हुने प्रतिवेदनमा देखिन्छ।',
     excelExport: 'Excel मा निकाल्नुहोस्', excelImport: 'Excel बाट हाल्नुहोस्', excelRow: 'Excel पङ्क्ति', importAction: 'के हुन्छ', budgetNow: 'हालको बजेट', budgetNew: 'नयाँ बजेट',
     importPreview: '{{fund}}, आ.व. {{fy}} मा यस्तो हुनेछ। जाँचेर "लागू गर्नुहोस्" थिच्नुहोस् — अहिलेसम्म केही सुरक्षित भएको छैन।', importApply: 'लागू गर्नुहोस्', importDone: 'Excel बाट बजेट लागू भयो।', 
     import_create: 'नयाँ शीर्षक + बजेट', import_rename: 'नाम परिवर्तन + बजेट', import_same: 'बजेट मात्र',

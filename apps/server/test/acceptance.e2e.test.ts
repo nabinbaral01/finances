@@ -1199,3 +1199,18 @@ describe('जिन्सी खाता: बजेट रोक्का and �
     expect((await as('auditor').get('/audit/verify')).body.intact).toBe(true);
   });
 });
+
+describe('लगइन पृष्ठको फोटो', () => {
+  test('is public on the login page, set only by the main admin, and kept out of /meta', async () => {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    expect((await as('lekha').put('/organization/login-image', { image: png })).status).toBe(403);
+    expect((await as('admin').put('/organization/login-image', { image: 'data:text/html;base64,PGI+' })).status).toBe(400);
+    expect((await as('admin').put('/organization/login-image', { image: png })).status).toBe(200);
+    const info = await http().get('/api/login-info'); // no login
+    expect(info.status).toBe(200);
+    expect(info.body).toEqual({ nameNe: expect.any(String), nameEn: expect.any(String), districtNe: expect.any(String), districtEn: expect.any(String), loginImage: png });
+    expect((await as('admin').get('/meta')).body.org.loginImage).toBeUndefined();
+    await as('admin').put('/organization/login-image', { image: null }).expect(200);
+    expect((await http().get('/api/login-info')).body.loginImage).toBeNull();
+  });
+});

@@ -21,6 +21,7 @@ export function Login() {
   const [p, setP] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
+  const info = useQuery({ queryKey: ['login-info'], queryFn: () => api<{ nameNe: string; nameEn: string; districtNe: string; districtEn: string; loginImage: string | null }>('/login-info'), retry: false });
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -41,9 +42,14 @@ export function Login() {
       <div className="grid flex-1 place-items-center p-4">
       <Card className="w-full max-w-sm border-t-4 border-t-primary p-6">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-full border-2 border-accent bg-primary text-xl font-bold text-primary-fg">पा</div>
-          <h1 className="text-lg font-bold text-accent">{lang === 'ne' ? 'पाथीभरा क्षेत्र विकास समिति' : 'Pathibhara Area Development Committee'}</h1>
-          <p className="text-sm text-subtle">{lang === 'ne' ? 'ताप्लेजुङ' : 'Taplejung'}</p>
+          {/* लगइन पृष्ठको फोटो (e.g. पाथीभरा माता), set in Admin → संस्था; "पा" until one is uploaded. */}
+          {info.data?.loginImage ? (
+            <img src={info.data.loginImage} alt="" className="mx-auto mb-3 h-28 w-28 rounded-full border-4 border-accent object-cover shadow-md ring-2 ring-primary ring-offset-2" />
+          ) : (
+            <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-full border-2 border-accent bg-primary text-xl font-bold text-primary-fg">पा</div>
+          )}
+          <h1 className="text-lg font-bold text-accent">{(lang === 'ne' ? info.data?.nameNe : info.data?.nameEn) || (lang === 'ne' ? 'पाथीभरा क्षेत्र विकास समिति' : 'Pathibhara Area Development Committee')}</h1>
+          <p className="text-sm text-subtle">{(lang === 'ne' ? info.data?.districtNe : info.data?.districtEn) || (lang === 'ne' ? 'ताप्लेजुङ' : 'Taplejung')}</p>
           <p className="mt-1 text-sm font-semibold text-primary">{t('app.title')}</p>
         </div>
         <form onSubmit={submit} className="space-y-4">

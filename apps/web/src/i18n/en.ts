@@ -121,6 +121,7 @@ const en: typeof ne = {
   admin: {
     inactive: 'Inactive',
     logo: 'Organisation logo', noLogo: 'No logo', uploadLogo: 'Upload logo', changeLogo: 'Change logo', logoHelp: 'Choose a PNG or JPG image. It appears in the top bar, on vouchers and on printed reports.',
+    loginImage: 'Login page photo', noLoginImage: 'No photo', uploadLoginImage: 'Upload photo', changeLoginImage: 'Change photo', loginImageHelp: 'Shown in the round frame on the login page (e.g. a photo of Pathibhara Mata). Everyone sees it before signing in. PNG, JPG or WebP.',
     excelExport: 'Export to Excel', excelImport: 'Import from Excel', excelRow: 'Excel row', importAction: 'What happens', budgetNow: 'Budget now', budgetNew: 'New budget',
     importPreview: 'This is what will happen in {{fund}}, FY {{fy}}. Check it and press "Apply" — nothing is saved yet.', importApply: 'Apply', importDone: 'Budget imported from Excel.', 
     import_create: 'New head + budget', import_rename: 'Rename + budget', import_same: 'Budget only',

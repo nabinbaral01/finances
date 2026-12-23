@@ -97,6 +97,7 @@ model Organization {
   pan          String  @default("")
   logoPath     String?
   logo         String? // data:image/...;base64 — shown in the top bar and on report headers
+  loginImage   String? // data:image/...;base64 — the photo on the login page (e.g. पाथीभरा माता); public
   licenseKey   String?
   licenseUntil DateTime?
 

@@ -109,6 +109,7 @@ function OrgTab() {
   return (
     <div className="space-y-4">
     <LogoCard />
+    <LoginImageCard />
     <Card className="p-4">
       <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
         {txt('nameNe', `${t('common.name')} (नेपाली)`)}
@@ -191,6 +192,39 @@ function LogoCard() {
           </label>
           {logo && (
             <Button size="sm" variant="ghost" busy={s.busy} onClick={() => s.run(() => put('/organization/logo', { logo: null }))}>
+              <Trash2 className="h-4 w-4 text-danger" /> {t('common.remove')}
+            </Button>
+          )}
+          <Saved ok={s.ok} />
+        </div>
+        <ErrorBox error={s.err} />
+      </div>
+    </Card>
+  );
+}
+
+/** लगइन पृष्ठको फोटो (e.g. पाथीभरा माता): shown round on the login page, before anyone signs in. */
+function LoginImageCard() {
+  const { t } = useTranslation();
+  const s = useSave();
+  const info = useQuery({ queryKey: ['login-info'], queryFn: () => api<{ loginImage: string | null }>('/login-info') });
+  const image = info.data?.loginImage ?? null;
+  const upload = (file: File | undefined) => file && s.run(async () => put('/organization/login-image', { image: await shrinkImage(file, 480) }));
+  return (
+    <Card className="flex flex-wrap items-center gap-4 p-4">
+      <div className="grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-accent bg-muted">
+        {image ? <img src={image} alt={t('admin.loginImage')} className="h-full w-full object-cover" /> : <span className="px-2 text-center text-xs text-subtle">{t('admin.noLoginImage')}</span>}
+      </div>
+      <div className="min-w-0 flex-1 space-y-2">
+        <div className="font-medium">{t('admin.loginImage')}</div>
+        <div className="text-sm text-subtle">{t('admin.loginImageHelp')}</div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted">
+            <Upload className="h-4 w-4" /> {image ? t('admin.changeLoginImage') : t('admin.uploadLoginImage')}
+            <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
+          </label>
+          {image && (
+            <Button size="sm" variant="ghost" busy={s.busy} onClick={() => s.run(() => put('/organization/login-image', { image: null }))}>
               <Trash2 className="h-4 w-4 text-danger" /> {t('common.remove')}
             </Button>
           )}
