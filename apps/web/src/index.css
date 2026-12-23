@@ -87,3 +87,10 @@ body { font-size: 15px; -webkit-font-smoothing: antialiased; }
   /* Once, after the content. Fixed to the page bottom it printed over the table on full pages. */
   .print-footer { margin-top: 6mm; font-size: 9px; display: flex; justify-content: space-between; break-inside: avoid; }
 }
+
+/* A required field still empty after a save was tried (Field missing): red outline on its box. */
+.field-missing :is(input, select, textarea) {
+  border-color: rgb(var(--danger)) !important;
+  box-shadow: 0 0 0 3px rgb(var(--danger) / 0.18) !important;
+  background-color: rgb(var(--danger-soft) / 0.45);
+}

@@ -63,11 +63,15 @@ export function Select({ className, children, ...p }: SelectHTMLAttributes<HTMLS
   );
 }
 
-/** Form field with label. required → red asterisk after the label (the field must be filled to save). */
-export function Field({ label, children, hint, className, required }: { label: ReactNode; children: ReactNode; hint?: ReactNode; className?: string; required?: boolean }) {
+/**
+ * Form field with label. required → red asterisk after the label (the field must be filled to save).
+ * missing → the field is still empty after a save was tried: red label, red outline on its box, and "भर्नुहोस्".
+ */
+export function Field({ label, children, hint, className, required, missing }: { label: ReactNode; children: ReactNode; hint?: ReactNode; className?: string; required?: boolean; missing?: boolean }) {
+  const { t } = useTranslation();
   return (
-    <label className={cx('block', className)}>
-      <span className="mb-1 block text-sm font-medium text-subtle">
+    <label className={cx('block', missing && 'field-missing', className)}>
+      <span className={cx('mb-1 block text-sm font-medium', missing ? 'text-danger' : 'text-subtle')}>
         {label}
         {required && (
           <span className="text-danger" aria-hidden="true">
@@ -76,7 +80,8 @@ export function Field({ label, children, hint, className, required }: { label: R
         )}
       </span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-subtle">{hint}</span>}
+      {missing && <span className="mt-1 block text-xs font-medium text-danger">{t('common.fillThis')}</span>}
+      {hint && !missing && <span className="mt-1 block text-xs text-subtle">{hint}</span>}
     </label>
   );
 }
@@ -119,7 +124,18 @@ export function ErrorBox({ error, tone = 'danger' }: { error: unknown; tone?: 'd
     e = new ApiError(e.status, e.code, issues[0].params);
     issues = issues.slice(1);
   }
-  const tr = (code: string, params: Record<string, unknown> = {}) => t(`errors.${code}`, { ...params, defaultValue: t('errors.ERROR') }) as string;
+  // A field the server names ("payment.payees.0.payeeId") is shown by its label ("भुक्तानी पाउने (पङ्क्ति १)").
+  const fieldName = (path: string) => {
+    const row = /\.(\d+)\./.exec(path);
+    const key = path.replace(/\.\d+\./g, '.*.');
+    const label = t(`fields.${key}`, { defaultValue: '' }) as string;
+    return label ? (row ? `${label} (${t('fields.row')} ${Number(row[1]) + 1})` : label) : path;
+  };
+  const tr = (code: string, params: Record<string, unknown> = {}) => {
+    const field = typeof params.field === 'string' ? fieldName(params.field) : undefined;
+    const msg = t(`errors.${code}`, { ...params, ...(field ? { field } : {}), defaultValue: t('errors.ERROR') }) as string;
+    return field && code !== 'FIELD_INVALID' && !msg.includes(field) ? `${field}: ${msg}` : msg;
+  };
   return (
     <div role="alert" className={cx('rounded-md border p-3 text-sm', tone === 'danger' ? 'border-danger/40 bg-danger-soft text-danger' : 'border-warn/40 bg-warn-soft text-warn')}>
       <div className="flex items-start gap-2 font-medium">

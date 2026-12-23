@@ -648,16 +648,18 @@ function WorkerForm({ categories, initial, category, onClose }: { categories: Ca
   const s = useChange();
   const [f, setF] = useState({ ...blank, categoryId: category || categories[0]?.id || NEW, ...(initial ?? {}), order: initial ? String(initial.sortOrder) : '' });
   const [fresh, setFresh] = useState('');
+  const [tried, setTried] = useState(false); // save tried: empty required fields turn red
   const d = useChange();
   const [removing, setRemoving] = useState<Category | null>(null);
   const order = Number(toLatinDigits(f.order).trim() || NaN);
   const text = (k: 'name' | 'post' | 'phone' | 'address' | 'accountNo', label: string) => (
-    <Field required={k === 'name'} label={label}>
+    <Field required={k === 'name'} missing={k === 'name' && tried && !f.name.trim()} label={label}>
       <Input autoFocus={k === 'name'} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
     </Field>
   );
   const save = async (e: FormEvent) => {
     e.preventDefault();
+    setTried(true);
     const ok = await s.run(async () => {
       let categoryId = f.categoryId;
       if (categoryId === NEW) {
@@ -674,7 +676,7 @@ function WorkerForm({ categories, initial, category, onClose }: { categories: Ca
     <Modal open onClose={() => !removing && onClose()} title={initial ? t('common.edit') : t('salary.addWorker')}>
       <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
         {text('name', t('common.name'))}
-        <Field required label={t('salary.category')}>
+        <Field required missing={tried && !f.categoryId} label={t('salary.category')}>
           <Combobox
             items={categories}
             value={f.categoryId}
@@ -691,11 +693,11 @@ function WorkerForm({ categories, initial, category, onClose }: { categories: Ca
           />
         </Field>
         {f.categoryId === NEW && (
-          <Field required label={t('salary.categoryName')} hint={t('salary.categoryHint')} className="sm:col-span-2">
+          <Field required missing={tried && !fresh.trim()} label={t('salary.categoryName')} hint={t('salary.categoryHint')} className="sm:col-span-2">
             <Input value={fresh} onChange={(e) => setFresh(e.target.value)} />
           </Field>
         )}
-        <Field required label={t('salary.monthly')} hint={initial ? t('salary.monthlyHint') : undefined}>
+        <Field required missing={tried && !String(f.monthly).trim()} label={t('salary.monthly')} hint={initial ? t('salary.monthlyHint') : undefined}>
           <Input inputMode="decimal" className="text-right" value={f.monthly} onChange={(e) => setF({ ...f, monthly: e.target.value })} />
         </Field>
         {text('post', t('salary.post'))}

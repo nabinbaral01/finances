@@ -63,9 +63,12 @@ export default function IncomePage() {
   const amount = amt(f.amount);
   const fund = meta.funds.find((x) => x.source === SRC && x.nature === f.nature);
 
+  // Save tried with a required field empty: mark it red instead of doing nothing.
+  const [tried, setTried] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!fund || !head || !amount) return;
+    setTried(true);
+    if (!fund || !head || !amount || !f.dateBs || !f.receivedFrom.trim()) return;
     setBusy(true);
     setErr(null);
     setDone(false);
@@ -78,6 +81,7 @@ export default function IncomePage() {
       });
       await post(`/vouchers/${v.id}/submit`, { version: v.version });
       setF({ ...blank, dateBs: f.dateBs, nature: f.nature, depositTo: f.depositTo });
+      setTried(false);
       setDone(true);
       qc.invalidateQueries();
     } catch (x) {
@@ -182,7 +186,7 @@ export default function IncomePage() {
               <span className="text-danger">*</span> {t('common.requiredHint')}
             </p>
             <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
-              <Field required label={t('common.date')}>
+              <Field required missing={tried && !f.dateBs} label={t('common.date')}>
                 <BsDateInput value={f.dateBs} onChange={(v) => setF({ ...f, dateBs: v })} min={fy.startBs} max={fy.endBs} />
               </Field>
               <Field required label={t('income.fund')} hint={t('income.fundHint')}>
@@ -191,7 +195,7 @@ export default function IncomePage() {
                   <option value="CAPITAL">{t('nav.CAPITAL')}</option>
                 </Select>
               </Field>
-              <Field required label={t('income.head')} className="sm:col-span-2">
+              <Field required missing={tried && !head} label={t('income.head')} className="sm:col-span-2">
                 <Select value={f.headId} onChange={(e) => setF({ ...f, headId: e.target.value })}>
                   <option value="">{t('income.chooseHead')}</option>
                   {heads
@@ -203,7 +207,7 @@ export default function IncomePage() {
                     ))}
                 </Select>
               </Field>
-              <Field required label={`${t('common.amount')} (रु.)`}>
+              <Field required missing={tried && !amount} label={`${t('common.amount')} (रु.)`}>
                 <Input inputMode="decimal" className="text-right tabular-nums" value={f.amount} invalid={!!f.amount && !amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
               </Field>
               <Field required label={t('income.depositTo')}>
@@ -212,7 +216,7 @@ export default function IncomePage() {
                   <option value="CASH">{t('income.CASH')}</option>
                 </Select>
               </Field>
-              <Field required label={t('income.receivedFrom')}>
+              <Field required missing={tried && !f.receivedFrom.trim()} label={t('income.receivedFrom')}>
                 <Input value={f.receivedFrom} onChange={(e) => setF({ ...f, receivedFrom: e.target.value })} />
               </Field>
               <Field label={`${t('income.receiptNo')} (${t('common.optional')})`}>
@@ -230,7 +234,7 @@ export default function IncomePage() {
                 )}
               </div>
               <div className="flex justify-end sm:col-span-2">
-                <Button busy={busy} disabled={!head || !amount || !f.receivedFrom.trim() || !f.dateBs}>
+                <Button busy={busy}>
                   <Send className="h-4 w-4" /> {t('common.submit')}
                 </Button>
               </div>

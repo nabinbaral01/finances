@@ -22,7 +22,8 @@ const lines = <T extends z.ZodRawShape>(shape: T) =>
 
 const itemLine = { itemId: req("सामान"), spec: text, qty: num("परिमाण", 3, "pos"), remarks: text };
 const base = { date: date("मिति"), remarks: text };
-const budget = { lekhaFundId: text, budgetSubhead: text, expenseHead: text, activityNo: text };
+// कोष, बजेट उपशीर्षक and खर्च शीर्षक are needed to hold the budget and to pay: required (marked * on the form).
+const budget = { lekhaFundId: req("कोष"), budgetSubhead: req("बजेट उपशीर्षक नं."), expenseHead: req("खर्च शीर्षक नं."), activityNo: text };
 const decision = { decisionNo: req("निर्णय नं."), decisionDate: date("निर्णय मिति") };
 
 export const SCHEMAS = {

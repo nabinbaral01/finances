@@ -180,7 +180,7 @@ describe("workflow", () => {
     await runAction(e.u.app, "PURCHASE_ORDER", po, "approve");
     const rc = await e.receive(2, 6, 100, { purchaseOrderId: po, vatApplicable: true });
     await expect(e.receive(3, 5, 100, { purchaseOrderId: po })).rejects.toThrow(/बाँकी/);
-    const pay = (amount: number) => e.full("PAYMENT", "CONSUMABLE", { date: day(4), receiptId: rc, lines: [{ description: "भुक्तानी", amount }] });
+    const pay = (amount: number) => e.full("PAYMENT", "CONSUMABLE", { date: day(4), receiptId: rc, ...B, lines: [{ description: "भुक्तानी", amount }] });
     await pay(600);
     await expect(pay(79)).rejects.toThrow(/बाँकी/);
     await pay(78);

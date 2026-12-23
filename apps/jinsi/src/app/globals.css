@@ -48,3 +48,11 @@
   thead { display: table-header-group; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* A required field still empty after a save was tried: red outline on its box, red label. */
+.field-missing :is(input, select, textarea, button[aria-haspopup]) {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 3px rgb(220 38 38 / 0.18) !important;
+  background-color: #fef2f2;
+}
+.field-missing > label > span:first-child, .field-missing > div > span:first-child, .field-missing > label > div:first-child { color: #b91c1c; }

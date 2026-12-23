@@ -55,8 +55,28 @@ export function DocForm({ type, itemType, id, initial, items, units, suppliers, 
   );
   const late = type === "RECEIPT" && head.date && head.receivedDate && daysBetween(head.receivedDate, head.date) > 7;
 
+  /*
+   * Required fields (marked *) still empty: after a save is tried they turn red and are named in the message,
+   * and nothing is sent. The server checks the same again.
+   */
+  const [tried, setTried] = useState(false);
+  const empty = (v: unknown) => v == null || String(v).trim() === "";
+  const shownFields = cfg.fields.filter((x) => !x.showIf || x.showIf(head));
+  const missingField = (x: Field) => !!x.required && x.kind !== "checkbox" && empty(head[x.name]);
+  const missingCell = (c: Col, r: Row) => !!c.required && empty(r[c.name]);
+  const isMissing = (name: string) => tried && shownFields.some((x) => x.name === name && missingField(x));
   const submit = () => go(async () => {
     setError("");
+    setTried(true);
+    const gaps = [
+      ...shownFields.filter(missingField).map((x) => x.label),
+      ...cols.flatMap((c) => rows.flatMap((r, i) => (missingCell(c, r) ? [`${c.label} (पङ्क्ति ${f.n(i + 1)})`] : []))),
+    ];
+    if (gaps.length) {
+      setError(`रातो चिन्ह लागेका ठाउँ भर्नुहोस्: ${gaps.join(", ")}`);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     const r = await saveDoc(type, itemType, id, { ...head, lines: rows.map(({ key, ...l }) => l) });
     if (r.ok) router.push(docHref(type, itemType, r.id!));
     else { setError(r.error); window.scrollTo({ top: 0, behavior: "smooth" }); }
@@ -95,7 +115,7 @@ export function DocForm({ type, itemType, id, initial, items, units, suppliers, 
   const left = fund && chosen ? chosen.available[fund.id] : undefined;
   const budgetPicker = (x: Field) => {
     if (x.name === "lekhaFundId") return (
-      <Labeled key={x.name} label={x.label} hint={budget?.fyCode ? `लेखा आ.व. ${f.n(budget.fyCode)}` : "लेखामा यो आर्थिक वर्ष छैन"}>
+      <Labeled key={x.name} label={x.label} required={x.required} hint={budget?.fyCode ? `लेखा आ.व. ${f.n(budget.fyCode)}` : "लेखामा यो आर्थिक वर्ष छैन"}>
         <Select options={Object.fromEntries(budget!.funds.map((x) => [x.id, x.name]))} blank="कोष छान्नुहोस्" value={head.lekhaFundId ?? ""} onChange={(e) => pickFund(e.target.value)} />
       </Labeled>
     );
@@ -116,7 +136,12 @@ export function DocForm({ type, itemType, id, initial, items, units, suppliers, 
       </div>
     );
   };
+  /** A field, outlined red when it is required, still empty, and a save was tried. */
   const field = (x: Field) => {
+    const el = fieldBox(x);
+    return el && <div key={x.name} className={cn("contents", isMissing(x.name) && "field-missing")}>{el}</div>;
+  };
+  const fieldBox = (x: Field) => {
     if (budget && (x.name === "lekhaFundId" || (x.name === "expenseHead" && budget.heads.length) || (x.name === "budgetSubhead" && budget.subheads.length))) return budgetPicker(x);
     if (x.name === "lekhaFundId") return null;
     if (x.kind === "checkbox") return (
@@ -196,7 +221,7 @@ export function DocForm({ type, itemType, id, initial, items, units, suppliers, 
           <tbody>{rows.map((r, i) => (
             <tr key={r.key}>
               <td className="pt-3! text-center">{f.n(i + 1)}</td>
-              {cols.map((c) => <td key={c.name}>{cell(c, r, i + 1)}</td>)}
+              {cols.map((c) => <td key={c.name} className={tried && missingCell(c, r) ? "field-missing" : undefined}>{cell(c, r, i + 1)}</td>)}
               <td><Button variant="ghost" size="icon" aria-label={`${L.removeRow} ${i + 1}`} disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}><Trash2 /></Button></td>
             </tr>
           ))}</tbody>

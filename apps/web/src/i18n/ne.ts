@@ -10,6 +10,7 @@ const ne = {
   sourceDesc: { INTERNAL: 'समितिको आफ्नै आम्दानी', GRANT: 'सरकारी/अन्य निकायको अनुदान' },
   natureDesc: { CAPITAL: 'सम्पत्ति, निर्माण, खरिद', RECURRENT: 'सञ्चालन, सेवा, कार्यक्रम' },
   common: {
+    fillThis: 'यो भर्नुहोस्',
     save: 'सुरक्षित गर्नुहोस्', saveDraft: 'मस्यौदा सुरक्षित', cancel: 'रद्द गर्नुहोस्', submit: 'पेस गर्नुहोस्', approve: 'स्वीकृत गर्नुहोस्', reject: 'फिर्ता पठाउनुहोस्',
     print: 'प्रिन्ट', search: 'खोज्नुहोस्...', all: 'सबै', loading: 'लोड हुँदैछ...', total: 'जम्मा', edit: 'सम्पादन', view: 'हेर्नुहोस्', confirm: 'पक्का गर्नुहोस्',
     close: 'बन्द', yes: 'हो', no: 'होइन', add: 'थप्नुहोस्', back: 'पछाडि', preview: 'पूर्वावलोकन', date: 'मिति', amount: 'रकम', from: 'देखि', to: 'सम्म',
@@ -181,13 +182,23 @@ const ne = {
     together: 'यी {{n}} वटा भौचर सँगै जान्छन्, किनकि एउटा अर्को बिना रहन मिल्दैन (कर जम्मा, फिर्ता वा पेस्की फर्छ्यौट)।',
     reason: 'मेटाउनुको कारण', reasonHint: 'जस्तै: एउटै आम्दानी दुई पटक चढेको। कम्तीमा ५ अक्षर।',
   },
+  // Field names for error messages: the server names a field by its path, e.g. payment.payees.0.payeeId.
+  fields: {
+    row: 'पङ्क्ति', dateBs: 'मिति', narration: 'कारोबारको संक्षिप्त व्यहोरा', type: 'भौचरको प्रकार', budgetSubHeadId: 'बजेट उपशीर्षक', eftRef: 'विद्युतीय कारोबार संकेत नं.', projectName: 'आयोजना/कार्यक्रमको नाम',
+    payment: { expenseAccountId: 'खर्च शीर्षक', bankAccountId: 'बैंक खाता', paymentMethod: 'भुक्तानी माध्यम', payees: { '*': { payeeId: 'भुक्तानी पाउने', gross: 'बिल रकम', taxCode: 'करको प्रकार', billNo: 'बिल नं.', billDateBs: 'बिल मिति', tdsOverride: 'कर कट्टी रकम', tdsOverrideReason: 'कर फरक गर्नुको कारण' } } },
+    settlement: { advanceId: 'पेस्की', expenseAccountId: 'खर्च शीर्षक', returned: 'फिर्ता रकम', payees: { '*': { payeeId: 'भुक्तानी पाउने', gross: 'बिल रकम', taxCode: 'करको प्रकार', billNo: 'बिल नं.', billDateBs: 'बिल मिति', tdsOverride: 'कर कट्टी रकम', tdsOverrideReason: 'कर फरक गर्नुको कारण' } } },
+    advance: { payeeId: 'पेस्की लिने', amount: 'पेस्की रकम', dueBs: 'फर्छ्यौट गर्ने मिति', expenseAccountId: 'खर्च शीर्षक', paymentMethod: 'भुक्तानी माध्यम' },
+    receipt: { revenueAccountId: 'आम्दानी शीर्षक', amount: 'आम्दानी रकम', receivedFrom: 'प्राप्त गरिएको स्रोत', receiptNo: 'रसिद नं.', depositTo: 'जम्मा गर्ने ठाउँ' },
+    lines: { '*': { accountId: 'खाता/शीर्षक', amount: 'रकम', side: 'डेबिट/क्रेडिट' } },
+    payees: { '*': { name: 'भुक्तानी पाउनेको नाम', amount: 'भुक्तानी रकम', pan: 'स्थायी लेखा नं.' } },
+  },
   errors: {
     NETWORK: 'सर्भरसँग सम्पर्क हुन सकेन। नेटवर्क जाँच गर्नुहोस्।',
     ERROR: 'केही गडबडी भयो। फेरि प्रयास गर्नुहोस्।',
     INTERNAL: 'सर्भरमा समस्या आयो। प्रशासकलाई जानकारी दिनुहोस्।',
     DATABASE_DOWN: 'डाटाबेस चलिरहेको छैन। "start.bat" मा डबल-क्लिक गरी प्रणाली फेरि सुरु गर्नुहोस्।',
     VALIDATION: 'केही विवरण मिलेन। रातो चिन्ह लागेका ठाउँ सच्याउनुहोस्।',
-    FIELD_INVALID: '"{{field}}" मिलेन।',
+    FIELD_INVALID: '{{field}} भर्नुहोस् वा सच्याउनुहोस्।',
     NOT_FOUND: 'विवरण भेटिएन।',
     DUPLICATE: 'यो विवरण पहिल्यै छ।',
     FORBIDDEN: 'तपाईंलाई यो काम गर्ने अनुमति छैन।',

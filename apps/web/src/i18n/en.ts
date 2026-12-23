@@ -12,6 +12,7 @@ const en: typeof ne = {
   sourceDesc: { INTERNAL: "Committee's own revenue", GRANT: 'Grants from government / other bodies' },
   natureDesc: { CAPITAL: 'Assets, construction, purchases', RECURRENT: 'Operations, services, programmes' },
   common: {
+    fillThis: 'Fill this in',
     save: 'Save', saveDraft: 'Save draft', cancel: 'Cancel', submit: 'Submit', approve: 'Approve', reject: 'Send back',
     print: 'Print', search: 'Search...', all: 'All', loading: 'Loading...', total: 'Total', edit: 'Edit', view: 'View', confirm: 'Confirm',
     close: 'Close', yes: 'Yes', no: 'No', add: 'Add', back: 'Back', preview: 'Preview', date: 'Date', amount: 'Amount', from: 'From', to: 'To',
@@ -183,13 +184,23 @@ const en: typeof ne = {
     together: 'These {{n}} vouchers go together, because one cannot stand without the other (tax deposit, reversal or advance settlement).',
     reason: 'Reason for deleting', reasonHint: 'For example: the same income entered twice. At least 5 characters.',
   },
+  // Field names for error messages: the server names a field by its path, e.g. payment.payees.0.payeeId.
+  fields: {
+    row: 'row', dateBs: 'Date', narration: 'Narration', type: 'Voucher type', budgetSubHeadId: 'Budget sub-head', eftRef: 'EFT reference', projectName: 'Project/programme',
+    payment: { expenseAccountId: 'Expense head', bankAccountId: 'Bank account', paymentMethod: 'Payment method', payees: { '*': { payeeId: 'Payee', gross: 'Bill amount', taxCode: 'Tax type', billNo: 'Bill no.', billDateBs: 'Bill date', tdsOverride: 'TDS amount', tdsOverrideReason: 'Reason for different tax' } } },
+    settlement: { advanceId: 'Advance', expenseAccountId: 'Expense head', returned: 'Amount returned', payees: { '*': { payeeId: 'Payee', gross: 'Bill amount', taxCode: 'Tax type', billNo: 'Bill no.', billDateBs: 'Bill date', tdsOverride: 'TDS amount', tdsOverrideReason: 'Reason for different tax' } } },
+    advance: { payeeId: 'Advance holder', amount: 'Advance amount', dueBs: 'Settle by', expenseAccountId: 'Expense head', paymentMethod: 'Payment method' },
+    receipt: { revenueAccountId: 'Income head', amount: 'Income amount', receivedFrom: 'Received from', receiptNo: 'Receipt no.', depositTo: 'Deposit to' },
+    lines: { '*': { accountId: 'Account/head', amount: 'Amount', side: 'Debit/credit' } },
+    payees: { '*': { name: 'Payee name', amount: 'Amount paid', pan: 'PAN' } },
+  },
   errors: {
     NETWORK: 'Cannot reach the server. Check the network connection.',
     ERROR: 'Something went wrong. Please try again.',
     INTERNAL: 'Server error. Please inform the administrator.',
     DATABASE_DOWN: 'The database is not running. Double-click "start.bat" to start the system again.',
     VALIDATION: 'Some details are not valid. Fix the fields marked in red.',
-    FIELD_INVALID: '"{{field}}" is not valid.',
+    FIELD_INVALID: 'Fill in or correct: {{field}}.',
     NOT_FOUND: 'Record not found.',
     DUPLICATE: 'This record already exists.',
     FORBIDDEN: 'You do not have permission to do this.',

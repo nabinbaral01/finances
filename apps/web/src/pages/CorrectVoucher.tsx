@@ -45,7 +45,10 @@ function Short({ v }: { v: V }) {
     depositTo: into?.accountKind === 'CASH' ? 'CASH' : 'BANK', amount: v.totalAmount, receivedFrom: v.payees[0]?.name ?? '', receiptNo: v.payees[0]?.billNo ?? '',
   });
   const [asking, setAsking] = useState(false);
+  // Save tried with a required field empty: mark it red (the button stays active so this can be seen).
+  const [tried, setTried] = useState(false);
   const accounts = useQuery({ queryKey: ['accounts'], queryFn: () => api<Account[]>('/accounts'), enabled: income });
+  const incomplete = !f.narration.trim() || !f.dateBs || (income && (!f.head || !f.amount || !f.receivedFrom.trim()));
   const heads = (accounts.data ?? []).filter((a) => a.kind === 'REVENUE' && a.source === fund.source && (a.active || a.id === f.head));
   const body = () =>
     income
@@ -63,10 +66,10 @@ function Short({ v }: { v: V }) {
       <PageTitle>
         {t('correct.title')} — {t('voucher.number')} {digits(v.number)}
       </PageTitle>
-      <form onSubmit={(e) => (e.preventDefault(), setAsking(true))}>
+      <form onSubmit={(e) => (e.preventDefault(), setTried(true), !incomplete && setAsking(true))}>
         <Card className="grid gap-4 p-4 sm:grid-cols-2">
           {!income && <p className="text-sm text-subtle sm:col-span-2">{t('correct.depositHelp')}</p>}
-          <Field required label={t('common.date')}>
+          <Field required missing={tried && !f.dateBs} label={t('common.date')}>
             <BsDateInput autoFocus value={f.dateBs} onChange={(dateBs) => setF({ ...f, dateBs })} min={fy?.startBs} max={fy?.endBs} />
           </Field>
           <Field label={t('voucher.eft')}>
@@ -74,13 +77,13 @@ function Short({ v }: { v: V }) {
           </Field>
           {income && (
             <>
-              <Field required label={t('income.head')}>
+              <Field required missing={tried && !f.head} label={t('income.head')}>
                 <Combobox items={heads} value={f.head} onChange={(head) => setF({ ...f, head })} getKey={(a) => a.id} getLabel={(a) => `${a.code} · ${name(a)}`} />
               </Field>
-              <Field required label={t('common.amount')}>
+              <Field required missing={tried && !f.amount} label={t('common.amount')}>
                 <Input inputMode="decimal" className="text-right" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
               </Field>
-              <Field required label={t('income.receivedFrom')}>
+              <Field required missing={tried && !f.receivedFrom.trim()} label={t('income.receivedFrom')}>
                 <Input value={f.receivedFrom} onChange={(e) => setF({ ...f, receivedFrom: e.target.value })} />
               </Field>
               <Field label={t('income.receiptNo')}>
@@ -94,12 +97,12 @@ function Short({ v }: { v: V }) {
               </Field>
             </>
           )}
-          <Field required label={t('voucher.narration')} className="sm:col-span-2">
+          <Field required missing={tried && !f.narration.trim()} label={t('voucher.narration')} className="sm:col-span-2">
             <Textarea value={f.narration} onChange={(e) => setF({ ...f, narration: e.target.value })} />
           </Field>
           <div className="flex justify-end gap-2 sm:col-span-2">
             <DeleteVoucher id={v.id} back={`${base}/vouchers`} className="mr-auto" />
-            <Button disabled={!f.narration.trim() || !f.dateBs || (income && (!f.head || !f.amount || !f.receivedFrom.trim()))}>
+            <Button>
               <Save className="h-4 w-4" /> {t('correct.save')}
             </Button>
           </div>

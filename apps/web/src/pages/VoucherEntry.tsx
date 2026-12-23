@@ -303,7 +303,10 @@ export default function VoucherEntry() {
     }
   };
   const [lastAction, setLastAction] = useState<'preview' | 'save' | 'submit'>('save');
-  const act = (k: 'preview' | 'save' | 'submit') => (setLastAction(k), run(k));
+  // After a save was tried, the required fields still empty are marked red (Field missing).
+  const [tried, setTried] = useState(false);
+  const act = (k: 'preview' | 'save' | 'submit') => (setLastAction(k), k !== 'preview' && setTried(true), run(k));
+  const blank = (v: unknown) => tried && (v == null || String(v).trim() === '');
 
   if (!meta || !fy || heads.isLoading || (id && existing.isLoading)) return <Spinner />;
   if (existing.data && existing.data.status !== 'DRAFT' && !correcting) return <ErrorBox error={new ApiError(409, 'VOUCHER_NOT_DRAFT')} />;
@@ -348,7 +351,7 @@ export default function VoucherEntry() {
       <form onKeyDown={enterToNext} onSubmit={(e) => e.preventDefault()} className="space-y-4">
         {/* Header (Form 203 top section) */}
         <Card className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Field required label={t('common.date')}>
+          <Field required missing={blank(h.dateBs)} label={t('common.date')}>
             <BsDateInput autoFocus value={h.dateBs} onChange={(v) => setH({ ...h, dateBs: v })} min={fy.startBs} max={fy.endBs} />
           </Field>
           <Field label={t('voucher.type')}>
@@ -392,7 +395,7 @@ export default function VoucherEntry() {
         {mode === 'ADVANCE' ? (
           <Card className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
             <p className="text-sm text-subtle sm:col-span-2 lg:col-span-3">{t('advance.giveHelp')}</p>
-            <Field required label={t('advance.holder')}>
+            <Field required missing={blank(adv.payeeId)} label={t('advance.holder')}>
               <Combobox
                 items={(payees.data ?? []).filter((x) => x.active || x.id === adv.payeeId)}
                 value={adv.payeeId}
@@ -407,7 +410,7 @@ export default function VoucherEntry() {
                 }
               />
             </Field>
-            <Field required label={t('advance.amount')}>
+            <Field required missing={blank(adv.amount) || (tried && !amt(adv.amount))} label={t('advance.amount')}>
               <Input inputMode="decimal" className="text-right text-lg tabular-nums" value={adv.amount} onChange={(e) => setAdv({ ...adv, amount: e.target.value })} />
             </Field>
             <Field label={t('advance.due')} hint={t('advance.dueHint')}>
@@ -472,7 +475,7 @@ export default function VoucherEntry() {
                     </div>
                   </Field>
                 ) : (
-                <Field required label={`१. ${t('entry.head')}`}>
+                <Field required missing={blank(pay.expenseAccountId)} label={`१. ${t('entry.head')}`}>
                   <Combobox
                     // Only this year's programme (heads with a budget) unless the user asks for all heads;
                     // the chosen head always stays in the list.
@@ -570,7 +573,7 @@ export default function VoucherEntry() {
                     )}
                   </div>
                   <div className="grid gap-4 lg:grid-cols-[2fr_1fr_1fr]">
-                    <Field required label={t('entry.payee')} hint={p ? `PAN ${digits(p.pan || '—')} · ${p.bankName} ${digits(p.accountNo)}${p.vatRegistered ? ' · VAT' : ''}` : undefined}>
+                    <Field required missing={blank(r.payeeId)} label={t('entry.payee')} hint={p ? `PAN ${digits(p.pan || '—')} · ${p.bankName} ${digits(p.accountNo)}${p.vatRegistered ? ' · VAT' : ''}` : undefined}>
                       <Combobox
                         items={(payees.data ?? []).filter((x) => x.active || x.id === r.payeeId)}
                         onRemove={setRemovingPayee}
@@ -594,10 +597,10 @@ export default function VoucherEntry() {
                     </Field>
                   </div>
                   <div className="grid gap-4 lg:grid-cols-[1fr_1fr_2fr]">
-                    <Field required label={`३. ${t('entry.bill')}`}>
+                    <Field required missing={blank(r.gross) || (tried && !amt(r.gross))} label={`३. ${t('entry.bill')}`}>
                       <Input inputMode="decimal" className="text-right text-lg tabular-nums" value={r.gross} invalid={!!r.gross && !amt(r.gross)} onChange={(e) => setRow(i, { gross: e.target.value })} />
                     </Field>
-                    <Field required label={t('entry.taxType')}>
+                    <Field required missing={blank(r.taxCode)} label={t('entry.taxType')}>
                       <Select value={r.taxCode} onChange={(e) => setRow(i, { taxCode: e.target.value })}>
                         {meta.taxRules.filter((tr) => tr.active || tr.code === r.taxCode).map((tr) => (
                           <option key={tr.code} value={tr.code}>
@@ -645,13 +648,13 @@ export default function VoucherEntry() {
                   {(r.override || r.taxCode === 'EXEMPT') && !(fromCont && r.noTax) && (
                     <div className="grid gap-4 sm:grid-cols-[1fr_3fr]">
                       {r.override ? (
-                        <Field required label={t('entry.tds')}>
+                        <Field required missing={blank(r.tdsOverride)} label={t('entry.tds')}>
                           <Input inputMode="decimal" className="text-right tabular-nums" value={r.tdsOverride} onChange={(e) => setRow(i, { tdsOverride: e.target.value })} />
                         </Field>
                       ) : (
                         <div />
                       )}
-                      <Field required label={t('entry.overrideReason')}>
+                      <Field required missing={tried && r.tdsOverrideReason.trim().length < 5} label={t('entry.overrideReason')}>
                         <Input value={r.tdsOverrideReason} invalid={r.tdsOverrideReason.trim().length < 5} onChange={(e) => setRow(i, { tdsOverrideReason: e.target.value })} />
                       </Field>
                     </div>
@@ -805,7 +808,7 @@ export default function VoucherEntry() {
         )}
 
         <Card className="p-4">
-          <Field required label={t('voucher.narration')}>
+          <Field required missing={blank(h.narration)} label={t('voucher.narration')}>
             <Textarea value={h.narration} onChange={(e) => setH({ ...h, narration: e.target.value })} />
           </Field>
         </Card>
