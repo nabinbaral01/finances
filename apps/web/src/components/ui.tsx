@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { ButtonHTMLAttributes, forwardRef, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Check, ChevronDown, Loader2, Trash2, X } from 'lucide-react';
@@ -144,7 +145,9 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
     return () => window.removeEventListener('keydown', h);
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  // Drawn on <body>: inside a sticky bar with a blur (the voucher form's button bar) a fixed overlay would be
+  // trapped in that bar instead of covering the page.
+  return createPortal(
     <div className="no-print fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 sm:items-center" onMouseDown={onClose}>
       <div role="dialog" aria-modal className={cx('w-full rounded-xl border border-border bg-surface shadow-xl', wide ? 'max-w-5xl' : 'max-w-lg')} onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-border px-5 py-3">
@@ -155,7 +158,8 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
         </div>
         <div className="p-5">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
