@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSession, getUser } from "@/lib/context";
-import { L } from "@/lib/i18n";
+import { L, tr } from "@/lib/i18n";
 import { LEKHA_HOME } from "@/lib/base";
 import { SignOutButton, ToLogin } from "@/components/lekha-session";
 
@@ -17,12 +17,12 @@ export default async function Login() {
       <div className="w-full max-w-sm rounded-lg border border-line border-t-4 border-t-primary bg-white p-7">
         <h1 className="mb-3 text-2xl font-bold text-accent">{L.app}</h1>
         {session ? <>
-          <p className="mb-5">तपाईंको खाता ({session.username}) लाई जिन्सी खाता हेर्ने अनुमति छैन। अनुमति मुख्य एडमिनले दिनुहुन्छ।</p>
+          <p className="mb-5">{tr("तपाईंको खाता (")}{session.username}{tr(") लाई जिन्सी खाता हेर्ने अनुमति छैन। अनुमति मुख्य एडमिनले दिनुहुन्छ।")}</p>
           <div className="flex flex-wrap items-center gap-4">
-            <a href={LEKHA_HOME} className="text-primary underline">पछाडि जानुहोस्</a>
+            <a href={LEKHA_HOME} className="text-primary underline">{tr("पछाडि जानुहोस्")}</a>
             <SignOutButton className="flex items-center gap-2 rounded border border-line px-3 py-1.5 hover:bg-canvas" />
           </div>
-        </> : <><p className="mb-4 text-muted">लगइन पृष्ठमा लगिँदैछ…</p><ToLogin /></>}
+        </> : <><p className="mb-4 text-muted">{tr("लगइन पृष्ठमा लगिँदैछ…")}</p><ToLogin /></>}
       </div>
     </main>
   );

@@ -1,7 +1,7 @@
 import type { Dict } from "./ne";
 /** English UI labels. Switched on with NEXT_PUBLIC_LOCALE=en; printed forms stay Nepali. */
 const en: Dict = {
-  app: "Inventory Ledger", khapne: "Non-consumable", kharcha: "Consumable",
+  app: "Jinsi Khata", khapne: "Non-consumable", kharcha: "Consumable",
   khapneSub: "Fixed assets — furniture, computers, vehicles", kharchaSub: "Stationery, fuel, cleaning supplies",
   requisition: "Requisition", purchaseOrder: "Purchase order", receipt: "Receipt", issue: "Issue", transfer: "Transfer",
   disposal: "Disposal (auction/write-off)", payment: "Payment recommendation",

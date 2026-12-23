@@ -5,7 +5,7 @@ import { PrintButton } from "@/components/print-button";
 import { Button, PageHead } from "@/components/ui";
 import { staffCtx } from "@/lib/context";
 import { isKind, KIND_TYPE } from "@/lib/docs/config";
-import { L } from "@/lib/i18n";
+import { L, tr } from "@/lib/i18n";
 import { jinsiHref } from "@/lib/base";
 import { getLedger } from "@/lib/reports";
 
@@ -21,7 +21,7 @@ export default async function LedgerPage({ params, searchParams }: { params: Pro
   return (
     <>
       <PageHead crumbs={[[L[kind], `/${kind}`], [title, `/${kind}/khata`], [data.item.name]]} title={data.item.name}>
-        <form className="flex items-center gap-2"><BsDate className="w-36" name="from" value={from} label={L.from} /><span>—</span><BsDate className="w-36" name="to" value={to} label={L.to} /><Button type="submit" variant="outline">हेर्नुहोस्</Button></form>
+        <form className="flex items-center gap-2"><BsDate className="w-36" name="from" value={from} label={L.from} /><span>—</span><BsDate className="w-36" name="to" value={to} label={L.to} /><Button type="submit" variant="outline">{tr("हेर्नुहोस्")}</Button></form>
         <Button asChild variant="outline"><a href={jinsiHref(`/api/export/ledger?${qs}`)}>{L.excel}</a></Button><PrintButton />
       </PageHead>
       <Paper data={data} office={office} fy={fy} fmt={fmt} />

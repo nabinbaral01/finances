@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import { dateOf } from "@/lib/dates";
 import { docBySlug, isKind, KIND_TYPE } from "@/lib/docs/config";
 import { toLatin } from "@/lib/format";
-import { L } from "@/lib/i18n";
+import { L, tr } from "@/lib/i18n";
 import { sum } from "@/lib/ledger/math";
 
 const PAGE = 50, ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -43,17 +43,17 @@ export default async function DocList({ params, searchParams }: { params: Promis
   return (
     <>
       <PageHead crumbs={[[L[kind], `/${kind}`], [cfg.title]]} title={cfg.title}>{pick && <DeletePicked type={cfg.type} />}{create && <Button asChild><Link href={`/${kind}/${slug}/new`}><Plus />{L.newDoc}</Link></Button>}</PageHead>
-      {cfg.type === "ISSUE" && <p className="mb-4 text-muted">खर्च निकासा स्वीकृत माग फारामबाट बन्छ: <Link href="/kharcha/maag?status=APPROVED" className="text-primary underline">स्वीकृत माग फाराम हेर्नुहोस्</Link></p>}
-      {cfg.type === "PAYMENT" && <p className="mb-4 text-muted">भुक्तानी सिफारिस स्वीकृत दाखिलाबाट बन्छ: <Link href={`/${kind}/dakhila?status=APPROVED`} className="text-primary underline">स्वीकृत दाखिला हेर्नुहोस्</Link></p>}
+      {cfg.type === "ISSUE" && <p className="mb-4 text-muted">{tr("खर्च निकासा स्वीकृत माग फारामबाट बन्छ:")} <Link href="/kharcha/maag?status=APPROVED" className="text-primary underline">{tr("स्वीकृत माग फाराम हेर्नुहोस्")}</Link></p>}
+      {cfg.type === "PAYMENT" && <p className="mb-4 text-muted">{tr("भुक्तानी सिफारिस स्वीकृत दाखिलाबाट बन्छ:")} <Link href={`/${kind}/dakhila?status=APPROVED`} className="text-primary underline">{tr("स्वीकृत दाखिला हेर्नुहोस्")}</Link></p>}
       <form className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]">
-        <Input name="q" defaultValue={term} placeholder="नम्बर, नाम वा सामान खोज्नुहोस्" aria-label={L.search} />
+        <Input name="q" defaultValue={term} placeholder={tr("नम्बर, नाम वा सामान खोज्नुहोस्")} aria-label={L.search} />
         <Select name="status" defaultValue={q.status ?? ""} blank={`${L.status}: ${L.all}`} options={L.statuses} aria-label={L.status} />
         <BsDate name="from" value={q.from} label={`${L.date} ${L.from}`} /><BsDate name="to" value={q.to} label={`${L.date} ${L.to}`} />
         <Button type="submit" variant="outline">{L.search}</Button>
       </form>
       {!rows.length ? <Empty /> : (
         <TableWrap><table className={tableClass}>
-          <thead><tr>{pick && <th className="w-10"><PickAll /></th>}<th>{L.no}</th><th>{L.date}</th><th>{cfg.type === "REQUISITION" ? "माग गर्ने" : "व्यक्ति/निकाय"}</th><th>विवरण</th>{priced && <th className="text-right">रकम</th>}<th>{L.status}</th></tr></thead>
+          <thead><tr>{pick && <th className="w-10"><PickAll /></th>}<th>{L.no}</th><th>{L.date}</th><th>{cfg.type === "REQUISITION" ? tr("माग गर्ने") : tr("व्यक्ति/निकाय")}</th><th>{tr("विवरण")}</th>{priced && <th className="text-right">{tr("रकम")}</th>}<th>{L.status}</th></tr></thead>
           <tbody>{rows.map((d: any) => (
             <tr key={d.id}>
               {pick && <td><PickRow id={d.id} label={`${cfg.title} ${d.no}`} /></td>}
@@ -66,7 +66,7 @@ export default async function DocList({ params, searchParams }: { params: Promis
           ))}</tbody>
         </table></TableWrap>
       )}
-      {total > PAGE && <div className="mt-4 flex items-center justify-center gap-4">{page > 1 && <Link className="text-primary underline" href={goto(page - 1)}>अघिल्लो</Link>}<span>{fmt.n(page)} / {fmt.n(Math.ceil(total / PAGE))}</span>{page * PAGE < total && <Link className="text-primary underline" href={goto(page + 1)}>अर्को</Link>}</div>}
+      {total > PAGE && <div className="mt-4 flex items-center justify-center gap-4">{page > 1 && <Link className="text-primary underline" href={goto(page - 1)}>{tr("अघिल्लो")}</Link>}<span>{fmt.n(page)} / {fmt.n(Math.ceil(total / PAGE))}</span>{page * PAGE < total && <Link className="text-primary underline" href={goto(page + 1)}>{tr("अर्को")}</Link>}</div>}
     </>
   );
 }

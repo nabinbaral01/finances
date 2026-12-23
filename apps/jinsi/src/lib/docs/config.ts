@@ -1,6 +1,6 @@
 /** One registry describes every form, so lists, entry screens and workflow share code. */
 import type { DocType, ItemType, Role } from "@prisma/client";
-import { L } from "../i18n";
+import { L, lang, type Lang } from "../i18n";
 
 export type Kind = "khapne" | "kharcha";
 export const KIND_TYPE: Record<Kind, ItemType> = { khapne: "NON_CONSUMABLE", kharcha: "CONSUMABLE" };
@@ -24,6 +24,8 @@ export type DocConfig = {
   creators: Role[]; fields: Field[]; cols: Col[]; only?: ItemType; party: (d: any) => string;
 };
 
+/** Labels are read when the registry is built, once per screen language (see DOCS below). */
+function build(): Record<DocType, DocConfig> {
 const item: Col = { name: "itemId", label: L.itemName, kind: "item", required: true, width: "16rem" };
 const unit: Col = { name: "unit", label: L.unit, kind: "info", width: "5rem" };
 const spec: Col = { name: "spec", label: L.spec, kind: "text", width: "11rem" };
@@ -48,7 +50,7 @@ const budget: Field[] = [
 const assetUnit: Col = { name: "assetUnitId", label: L.idNo, kind: "unit", only: "NON_CONSUMABLE", required: true, width: "20rem" };
 const consumable = (c: Col): Col => ({ ...c, only: "CONSUMABLE" });
 
-export const DOCS: Record<DocType, DocConfig> = {
+  return {
   REQUISITION: {
     type: "REQUISITION", slug: "maag", title: L.requisition, delegate: "requisition", creators: ["REQUESTER", "STOREKEEPER", "ADMIN"],
     fields: [date, { name: "department", label: L.department, kind: "text" }, { name: "purpose", label: L.purpose, kind: "text", required: true }],
@@ -119,7 +121,18 @@ export const DOCS: Record<DocType, DocConfig> = {
     ],
     party: (d) => d.receipt?.supplierName ?? "",
   },
-};
+  };
+}
+
+const built: Partial<Record<Lang, Record<DocType, DocConfig>>> = {};
+const docs = () => (built[lang()] ??= build());
+/** Every form, with titles and labels in the current screen language. */
+export const DOCS: Record<DocType, DocConfig> = new Proxy({} as Record<DocType, DocConfig>, {
+  get: (_t, k) => docs()[k as DocType],
+  has: (_t, k) => k in docs(),
+  ownKeys: () => Reflect.ownKeys(docs()),
+  getOwnPropertyDescriptor: (_t, k) => ({ enumerable: true, configurable: true, value: docs()[k as DocType] }),
+});
 export const docBySlug = (slug: string) => Object.values(DOCS).find((d) => d.slug === slug);
 export const docHref = (type: DocType, itemType: ItemType, id: string) => `/${kindOf(itemType)}/${DOCS[type].slug}/${id}`;
 

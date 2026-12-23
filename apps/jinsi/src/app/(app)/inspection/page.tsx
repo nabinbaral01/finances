@@ -4,7 +4,7 @@ import { Badge, Empty, PageHead, TableWrap, tableClass } from "@/components/ui";
 import { staffCtx } from "@/lib/context";
 import { db } from "@/lib/db";
 import { todayIso } from "@/lib/dates";
-import { L } from "@/lib/i18n";
+import { L, tr } from "@/lib/i18n";
 
 export default async function Inspections() {
   const { user, office, fy, fmt } = await staffCtx();
@@ -13,9 +13,9 @@ export default async function Inspections() {
     <>
       <PageHead crumbs={[[L.inspection]]} title={L.inspection} />
       {fy.status === "OPEN" && (user.role === "STOREKEEPER" || user.role === "ADMIN") && <NewInspection today={todayIso()} />}
-      {!rows.length ? <Empty>यो आर्थिक वर्षमा निरीक्षण भएको छैन। सुरु गर्दा त्यस दिनको खाता बाँकी स्वतः आउँछ।</Empty> : <TableWrap><table className={tableClass}>
-        <thead><tr><th>{L.date}</th><th>{L.type}</th><th className="text-right">सामान</th><th className="text-right">फरक भेटिएको</th><th>सुरु गर्ने</th><th>{L.status}</th></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.id}><td><Link className="font-medium text-primary hover:underline" href={`/inspection/${r.id}`}>{fmt.date(r.date)}</Link></td><td>{r.itemType === "CONSUMABLE" ? L.kharcha : L.khapne}</td><td className="text-right">{fmt.n(r.lines.length)}</td><td className="text-right">{fmt.n(r.lines.filter((l) => l.countedQty && !l.countedQty.eq(l.ledgerQty)).length)}</td><td>{r.createdBy.name}</td><td><Badge className={r.finalizedAt ? "bg-green-100 text-green-900" : "bg-amber-100 text-amber-900"}>{r.finalizedAt ? "अन्तिम" : "जारी"}</Badge></td></tr>)}</tbody>
+      {!rows.length ? <Empty>{tr("यो आर्थिक वर्षमा निरीक्षण भएको छैन। सुरु गर्दा त्यस दिनको खाता बाँकी स्वतः आउँछ।")}</Empty> : <TableWrap><table className={tableClass}>
+        <thead><tr><th>{L.date}</th><th>{L.type}</th><th className="text-right">{tr("सामान")}</th><th className="text-right">{tr("फरक भेटिएको")}</th><th>{tr("सुरु गर्ने")}</th><th>{L.status}</th></tr></thead>
+        <tbody>{rows.map((r) => <tr key={r.id}><td><Link className="font-medium text-primary hover:underline" href={`/inspection/${r.id}`}>{fmt.date(r.date)}</Link></td><td>{r.itemType === "CONSUMABLE" ? L.kharcha : L.khapne}</td><td className="text-right">{fmt.n(r.lines.length)}</td><td className="text-right">{fmt.n(r.lines.filter((l) => l.countedQty && !l.countedQty.eq(l.ledgerQty)).length)}</td><td>{r.createdBy.name}</td><td><Badge className={r.finalizedAt ? "bg-green-100 text-green-900" : "bg-amber-100 text-amber-900"}>{r.finalizedAt ? tr("अन्तिम") : tr("जारी")}</Badge></td></tr>)}</tbody>
       </table></TableWrap>}
     </>
   );

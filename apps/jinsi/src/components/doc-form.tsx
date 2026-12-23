@@ -7,7 +7,7 @@ import { saveDoc } from "@/actions";
 import { DOCS, docHref, type Col, type Field } from "@/lib/docs/config";
 import { daysBetween } from "@/lib/dates";
 import { toLatin } from "@/lib/format";
-import { L } from "@/lib/i18n";
+import { L, tr } from "@/lib/i18n";
 import { D, docTotals } from "@/lib/ledger/math";
 import type { Unit } from "@/lib/units";
 import { BsDate } from "./bs-date";
@@ -70,10 +70,10 @@ export function DocForm({ type, itemType, id, initial, items, units, suppliers, 
     setTried(true);
     const gaps = [
       ...shownFields.filter(missingField).map((x) => x.label),
-      ...cols.flatMap((c) => rows.flatMap((r, i) => (missingCell(c, r) ? [`${c.label} (पङ्क्ति ${f.n(i + 1)})`] : []))),
+      ...cols.flatMap((c) => rows.flatMap((r, i) => (missingCell(c, r) ? [tr("{0} (पङ्क्ति {1})", c.label, f.n(i + 1))] : []))),
     ];
     if (gaps.length) {
-      setError(`रातो चिन्ह लागेका ठाउँ भर्नुहोस्: ${gaps.join(", ")}`);
+      setError(tr("रातो चिन्ह लागेका ठाउँ भर्नुहोस्: {0}", gaps.join(", ")));
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
@@ -96,14 +96,14 @@ export function DocForm({ type, itemType, id, initial, items, units, suppliers, 
   const headOptions = useMemo(() => {
     const o = (budget?.heads ?? []).filter((h) => !fund || !h.nature || h.nature === fund.nature).map((h) => {
       const left = fund ? h.available[fund.id] : undefined;
-      return { id: `${h.code}|${h.activityNo}`, label: `${h.code} — ${h.name}`, sub: [h.activityNo && `क्रियाकलाप नं. ${h.activityNo}`, left !== undefined && `बाँकी ${f.money(left)}`].filter(Boolean).join(" · ") || undefined };
+      return { id: `${h.code}|${h.activityNo}`, label: `${h.code} — ${h.name}`, sub: [h.activityNo && tr("क्रियाकलाप नं. {0}", h.activityNo), left !== undefined && tr("बाँकी {0}", f.money(left))].filter(Boolean).join(" · ") || undefined };
     });
     const cur = `${latin(head.expenseHead)}|${latin(head.activityNo)}`;
-    return head.expenseHead && !o.some((x) => x.id === cur) ? [{ id: cur, label: String(head.expenseHead), sub: "यो कोषको बजेट शीर्षकमा छैन" }, ...o] : o;
+    return head.expenseHead && !o.some((x) => x.id === cur) ? [{ id: cur, label: String(head.expenseHead), sub: tr("यो कोषको बजेट शीर्षकमा छैन") }, ...o] : o;
   }, [budget, fund, head.expenseHead, head.activityNo, f]);
   const subheadOptions = useMemo(() => {
     const o = (budget?.subheads ?? []).map((s) => ({ id: s.code, label: `${s.code} — ${s.name}` }));
-    return head.budgetSubhead && !o.some((x) => x.id === latin(head.budgetSubhead)) ? [{ id: latin(head.budgetSubhead), label: String(head.budgetSubhead), sub: "लेखाको सूचीमा छैन" }, ...o] : o;
+    return head.budgetSubhead && !o.some((x) => x.id === latin(head.budgetSubhead)) ? [{ id: latin(head.budgetSubhead), label: String(head.budgetSubhead), sub: tr("लेखाको सूचीमा छैन") }, ...o] : o;
   }, [budget, head.budgetSubhead]);
   const pickHead = (id: string) => { const [code, activityNo = ""] = id.split("|"); setHead((h: any) => ({ ...h, expenseHead: code, activityNo })); };
   /** A head of the other nature cannot be paid from the new fund: it is cleared. */
@@ -115,8 +115,8 @@ export function DocForm({ type, itemType, id, initial, items, units, suppliers, 
   const left = fund && chosen ? chosen.available[fund.id] : undefined;
   const budgetPicker = (x: Field) => {
     if (x.name === "lekhaFundId") return (
-      <Labeled key={x.name} label={x.label} required={x.required} hint={budget?.fyCode ? `लेखा आ.व. ${f.n(budget.fyCode)}` : "लेखामा यो आर्थिक वर्ष छैन"}>
-        <Select options={Object.fromEntries(budget!.funds.map((x) => [x.id, x.name]))} blank="कोष छान्नुहोस्" value={head.lekhaFundId ?? ""} onChange={(e) => pickFund(e.target.value)} />
+      <Labeled key={x.name} label={x.label} required={x.required} hint={budget?.fyCode ? tr("लेखा आ.व. {0}", f.n(budget.fyCode)) : tr("लेखामा यो आर्थिक वर्ष छैन")}>
+        <Select options={Object.fromEntries(budget!.funds.map((x) => [x.id, x.name]))} blank={tr("कोष छान्नुहोस्")} value={head.lekhaFundId ?? ""} onChange={(e) => pickFund(e.target.value)} />
       </Labeled>
     );
     const isHead = x.name === "expenseHead";
@@ -125,12 +125,12 @@ export function DocForm({ type, itemType, id, initial, items, units, suppliers, 
     return (
       <div key={x.name}>
         <span className="mb-1 block text-sm font-medium">{x.label}{x.required && <span className="text-red-700"> *</span>}</span>
-        <Combo label={x.label} options={options} value={value} placeholder={isHead && !fund ? "पहिले कोष छान्नुहोस्…" : "लेखाको बजेट शीर्षकबाट छान्नुहोस्…"} hint="नम्बर वा नामले खोज्नुहोस्"
+        <Combo label={x.label} options={options} value={value} placeholder={isHead && !fund ? tr("पहिले कोष छान्नुहोस्…") : tr("लेखाको बजेट शीर्षकबाट छान्नुहोस्…")} hint={tr("नम्बर वा नामले खोज्नुहोस्")}
           onChange={(id) => (isHead ? pickHead(id) : put(x.name, id))}
-          onCreate={(typed) => put(x.name, latin(typed))} createLabel="खोजेको नम्बर नै राख्नुहोस्" />
+          onCreate={(typed) => put(x.name, latin(typed))} createLabel={tr("खोजेको नम्बर नै राख्नुहोस्")} />
         {isHead && left !== undefined && (
           <p className={cn("mt-1 text-xs", type === "PURCHASE_ORDER" && D(left).lt(totals.grand) ? "font-medium text-red-700" : "text-muted")}>
-            बाँकी बजेट {f.money(left)}{type === "PURCHASE_ORDER" && D(left).lt(totals.grand) && ` — यो आदेश (${f.money(totals.grand)}) का लागि पुग्दैन`}
+            {tr("बाँकी बजेट")} {f.money(left)}{type === "PURCHASE_ORDER" && D(left).lt(totals.grand) && tr(" — यो आदेश ({0}) का लागि पुग्दैन", f.money(totals.grand))}
           </p>
         )}
       </div>
@@ -165,12 +165,12 @@ export function DocForm({ type, itemType, id, initial, items, units, suppliers, 
   };
 
   const cell = (c: Col, r: Row, n: number) => {
-    const it = byId.get(r.itemId), label = `${c.label}, पङ्क्ति ${n}`;
+    const it = byId.get(r.itemId), label = tr("{0}, पङ्क्ति {1}", c.label, n);
     switch (c.kind) {
       case "item": return (
         <>
           <Combo label={label} options={itemOptions} value={r.itemId ?? ""} onChange={(v) => putRow(r.key, { itemId: v, spec: byId.get(v)?.spec ?? "" })}
-            onCreate={mayAdd ? (name) => setAdding({ row: r.key, name }) : undefined} createLabel="नयाँ सामान थप्नुहोस्" />
+            onCreate={mayAdd ? (name) => setAdding({ row: r.key, name }) : undefined} createLabel={tr("नयाँ सामान थप्नुहोस्")} />
           {it && <span className="mt-0.5 block text-xs text-muted">{L.code} {it.code}</span>}
         </>
       );
@@ -184,7 +184,7 @@ export function DocForm({ type, itemType, id, initial, items, units, suppliers, 
         return (
           <>
             <Input aria-label={label} aria-invalid={over || undefined} inputMode="decimal" className={over ? "border-red-500 text-right" : "text-right"} value={r[c.name] ?? ""} onChange={(e) => putRow(r.key, { [c.name]: toLatin(e.target.value) })} />
-            {over && <span className="text-xs text-red-700">मौज्दात अपुग</span>}
+            {over && <span className="text-xs text-red-700">{tr("मौज्दात अपुग")}</span>}
           </>
         );
       }
@@ -205,7 +205,7 @@ export function DocForm({ type, itemType, id, initial, items, units, suppliers, 
     <>
     <form onSubmit={(e) => { e.preventDefault(); submit(); }} onKeyDown={onKeyDown}>
       {error && <Alert tone="red">{error}</Alert>}
-      {late && <Alert>सामान प्राप्त भएको ७ दिनभन्दा बढी भइसकेको छ। ढिलाइको कारण कैफियतमा उल्लेख गर्नुहोस्।</Alert>}
+      {late && <Alert>{tr("सामान प्राप्त भएको ७ दिनभन्दा बढी भइसकेको छ। ढिलाइको कारण कैफियतमा उल्लेख गर्नुहोस्।")}</Alert>}
       <section className="mb-6 grid gap-x-4 gap-y-3.5 sm:grid-cols-2 lg:grid-cols-4">
         {cfg.fields.filter((x) => !x.showIf || x.showIf(head)).map(field)}
         <Labeled label={L.remarks} className="sm:col-span-2"><Input value={head.remarks ?? ""} onChange={(e) => put("remarks", e.target.value)} /></Labeled>
@@ -239,7 +239,7 @@ export function DocForm({ type, itemType, id, initial, items, units, suppliers, 
         )}
       </div>
       <div className="mt-6 flex gap-2 border-t border-line pt-4">
-        <Button type="submit" disabled={busy}>{busy ? "सुरक्षित हुँदैछ…" : L.save}</Button>
+        <Button type="submit" disabled={busy}>{busy ? tr("सुरक्षित हुँदैछ…") : L.save}</Button>
         <Button variant="outline" onClick={() => router.back()}>{L.cancel}</Button>
       </div>
     </form>

@@ -6,9 +6,9 @@ import { SignOutButton } from "./lekha-session";
 import { LEKHA_HOME } from "@/lib/base";
 import type { Role } from "@prisma/client";
 import { ArrowLeftRight, Wallet, Boxes, ChevronDown, ClipboardCheck, FileClock, History, Home, KeyRound, ListTree, Menu, Settings, Sofa, Trash2, Users, X } from "lucide-react";
-import { L } from "@/lib/i18n";
+import { L, tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { DigitToggle, FySelect } from "./prefs";
+import { DigitToggle, FySelect, LangToggle } from "./prefs";
 
 // The order the office asked for: the same four first in both groups. The other खर्च हुने forms are linked from /kharcha.
 const sub = (kind: "khapne" | "kharcha"): [string, string][] => [
@@ -41,7 +41,7 @@ export function Shell({ user, office, fyId, fys, dev, children }: {
       <div className={cn("flex items-center rounded-md hover:bg-canvas", on(`/${kind}`) && "bg-primary-soft font-medium text-primary")}>
         <Link href={`/${kind}`} aria-current={path === `/${kind}` ? "page" : undefined} className="flex flex-1 items-center gap-2.5 rounded-md py-1.5 pl-3"
           onClick={() => { if (path === `/${kind}`) toggle(kind); }}><Icon className="size-4.5 shrink-0" aria-hidden />{L[kind]}</Link>
-        <button type="button" onClick={() => toggle(kind)} aria-expanded={!!groups[kind]} aria-controls={`nav-${kind}`} aria-label={`${L[kind]} मेनु`} className="grid h-9 w-10 place-items-center rounded-md">
+        <button type="button" onClick={() => toggle(kind)} aria-expanded={!!groups[kind]} aria-controls={`nav-${kind}`} aria-label={tr("{0} मेनु", L[kind])} className="grid h-9 w-10 place-items-center rounded-md">
           <ChevronDown className={cn("size-4 transition-transform", !groups[kind] && "-rotate-90")} aria-hidden />
         </button>
       </div>
@@ -53,23 +53,24 @@ export function Shell({ user, office, fyId, fys, dev, children }: {
       <aside className={cn("no-print fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-line bg-white transition-transform lg:translate-x-0", open ? "translate-x-0" : "-translate-x-full invisible lg:visible")}>
         <div className="flex h-14 items-center justify-between border-t-4 border-b-2 border-t-accent border-b-primary px-4">
           <Link href="/" className="text-lg font-bold text-primary">{L.app}</Link>
-          <button type="button" className="lg:hidden" aria-label="मेनु बन्द" onClick={() => setOpen(false)}><X className="size-5" /></button>
+          <button type="button" className="lg:hidden" aria-label={tr("मेनु बन्द")} onClick={() => setOpen(false)}><X className="size-5" /></button>
         </div>
-        <nav aria-label="मुख्य मेनु" className="flex-1 space-y-1 overflow-y-auto p-2.5">
+        <nav aria-label={tr("मुख्य मेनु")} className="flex-1 space-y-1 overflow-y-auto p-2.5">
           {link("/", L.home, Home)}{group("khapne", Sofa)}{group("kharcha", Boxes)}
           {staff && <div className="mt-3 space-y-0.5 border-t border-line pt-3">
-            {link("/items", L.items, ClipboardCheck)}{link("/assets", L.assets, ListTree)}{link("/inspection", L.inspection, FileClock)}{link("/reports", L.reports, History)}{link("/budget", "बजेट स्थिति", Wallet)}
+            {link("/items", L.items, ClipboardCheck)}{link("/assets", L.assets, ListTree)}{link("/inspection", L.inspection, FileClock)}{link("/reports", L.reports, History)}{link("/budget", tr("बजेट स्थिति"), Wallet)}
             {(user.role === "ADMIN" || user.role === "AUDITOR") && link("/audit", L.audit, KeyRound)}
             {user.role === "ADMIN" && <>{link("/users", L.users, Users)}{link("/recycle-bin", L.recycleBin, Trash2)}{link("/settings", L.settings, Settings)}</>}
           </div>}
         </nav>
       </aside>
-      {open && <button type="button" aria-label="मेनु बन्द" className="no-print fixed inset-0 z-30 bg-black/30 lg:hidden" onClick={() => setOpen(false)} />}
+      {open && <button type="button" aria-label={tr("मेनु बन्द")} className="no-print fixed inset-0 z-30 bg-black/30 lg:hidden" onClick={() => setOpen(false)} />}
       {/* Nepal government style: crimson stripe on top, office name in crimson, flag-blue line below. */}
       <header className="no-print sticky top-0 z-20 flex h-14 items-center gap-3 border-t-4 border-b-2 border-t-accent border-b-primary bg-white px-4">
-        <button type="button" className="lg:hidden" aria-label="मेनु" aria-expanded={open} onClick={() => setOpen(true)}><Menu className="size-5" /></button>
+        <button type="button" className="lg:hidden" aria-label={tr("मेनु")} aria-expanded={open} onClick={() => setOpen(true)}><Menu className="size-5" /></button>
         <p className="min-w-0 flex-1 truncate font-bold text-accent">{office}</p>
-        {user.mainAdmin && <a href={LEKHA_HOME} className="flex h-9 items-center gap-1.5 rounded-md border border-line px-2.5 text-sm hover:bg-canvas" title="लेखा प्रणालीमा जानुहोस्"><ArrowLeftRight className="size-4" aria-hidden /><span className="hidden sm:inline">लेखा प्रणाली</span></a>}
+        {user.mainAdmin && <a href={LEKHA_HOME} className="flex h-9 items-center gap-1.5 rounded-md border border-line px-2.5 text-sm hover:bg-canvas" title={tr("लेखा प्रणालीमा जानुहोस्")}><ArrowLeftRight className="size-4" aria-hidden /><span className="hidden sm:inline">{tr("लेखा प्रणाली")}</span></a>}
+        <div className="hidden sm:block"><LangToggle /></div>
         <div className="hidden sm:block"><DigitToggle dev={dev} /></div>
         <FySelect value={fyId} options={fys} />
         <details className="relative">
