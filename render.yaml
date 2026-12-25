@@ -1,46 +1,20 @@
-# One-click cloud deployment on Render (https://render.com) — gives a permanent public link
-# like https://pathibhara-accounts.onrender.com that works even when the office PC is off.
-# Region Singapore = closest to Nepal. Free plan: the site sleeps after ~15 min idle (first visit then
-# takes ~1 minute) and Render's free database expires after 30 days — fine for a DEMO, not for real accounts.
+# Render blueprint: the demo website (Lekha + Jinsi Khata as one site) on Render's free plan.
+# Render → New → Blueprint → pick this repo. It asks for the two database links (kept secret, not in git).
 services:
   - type: web
-    name: pathibhara-accounts
+    name: pathibhara-demo
     runtime: node
     plan: free
     region: singapore
-    # Lekha (accounts) and Jinsi Khata (/jinsi) in one service and one database.
-    buildCommand: >-
-      npm ci &&
-      npm ci --prefix apps/jinsi &&
-      npm run build:core &&
-      npm run build -w @pa/web &&
-      (cd apps/server && npx prisma generate && npm run build) &&
-      npm run build:local --prefix apps/jinsi
-    startCommand: >-
-      (cd apps/server && npx prisma migrate deploy && npx ts-node --transpile-only prisma/seed-demo.ts) &&
-      npm run db:migrate --prefix apps/jinsi &&
-      node scripts/start-all.js
+    branch: main
+    buildCommand: node scripts/render-build.js
+    # Free plan has 512 MB: keep each of the two Node processes (Lekha, Jinsi) small.
+    startCommand: NODE_OPTIONS=--max-old-space-size=200 node scripts/start-all.js
     healthCheckPath: /
     envVars:
       - key: NODE_VERSION
-        value: "22"
+        value: "24"
       - key: DATABASE_URL
-        fromDatabase:
-          name: pathibhara-db
-          property: connectionString
-      # Render asks you to type these when you first create the service (never commit real passwords).
-      # At least 8 characters with letters AND digits.
-      - key: DEMO_ADMIN_PASSWORD
         sync: false
-      - key: DEMO_LEKHA_PASSWORD
+      - key: DATABASE_URL_UNPOOLED
         sync: false
-      - key: DEMO_AUDITOR_PASSWORD
-        sync: false
-      - key: DEMO_JINSI_PASSWORD
-        sync: false
-
-databases:
-  - name: pathibhara-db
-    plan: free
-    region: singapore
-    databaseName: pathibhara
