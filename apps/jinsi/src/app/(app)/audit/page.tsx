@@ -8,7 +8,7 @@ import { L, tr } from "@/lib/i18n";
 
 const PAGE = 50;
 const ACTION = (): Record<string, string> => ({ CREATE: tr("सिर्जना"), UPDATE: tr("सम्पादन"), STORE_CHECK: tr("मौज्दात जाँच"), RECOMMEND: tr("सिफारिस"), BUDGET_CONFIRM: tr("बजेट पुष्टि"), APPROVE: tr("स्वीकृत"), RETURN: tr("फिर्ता"), CANCEL: tr("रद्द"), REVERSE: tr("उल्टो प्रविष्टि"), CUSTODY: tr("जिम्मा"), YEAR_CLOSE: tr("वर्ष बन्द"), FINALIZE: tr("अन्तिम"), PASSWORD: tr("पासवर्ड"), DELETE: tr("मेटाइयो"), RESTORE: tr("पुनःस्थापना") });
-const ENTITY = (): Record<string, string> => ({ ITEM: tr("सामान"), USER: tr("प्रयोगकर्ता"), OFFICE: tr("कार्यालय"), ASSET_UNIT: tr("सम्पत्ति"), FISCAL_YEAR: tr("आर्थिक वर्ष"), INSPECTION: tr("निरीक्षण"), RECYCLE_BIN: tr("रिसाइकल बिन"), ...Object.fromEntries(Object.entries(DOCS).map(([k, d]) => [k, d.title])) });
+const ENTITY = (): Record<string, string> => ({ ITEM: tr("सामान"), USER: tr("प्रयोगकर्ता"), OFFICE: tr("कार्यालय"), ASSET_UNIT: tr("सम्पत्ति"), FISCAL_YEAR: tr("आर्थिक वर्ष"), INSPECTION: tr("निरीक्षण"), RECYCLE_BIN: tr("रिसाइकल बिन"), BHETI_RECEIPT: tr("भेटी बुझेको भरपाई"), ...Object.fromEntries(Object.entries(DOCS).map(([k, d]) => [k, d.title])) });
 const SKIP = /^(id|officeId|updatedAt|preparedAt|createdAt|.*ById|docId)$/;
 const str = (v: unknown) => v == null || v === "" ? "—" : typeof v === "object" ? (Array.isArray(v) ? tr("{0} पङ्क्ति: ", v.length) : "") + JSON.stringify(v) : String(v);
 

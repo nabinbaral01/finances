@@ -7,7 +7,7 @@ import { db, officeTx } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { getUser } from "@/lib/context";
 import { DOCS, DEFAULT_FORM_NUMBERS, docHref } from "@/lib/docs/config";
-import { isoOf } from "@/lib/dates";
+import { dateOf, fyStartYearOf, isoOf } from "@/lib/dates";
 import { toLatin } from "@/lib/format";
 import { DEFAULT_UNITS, isUnitName } from "@/lib/units";
 import * as docs from "@/lib/services/documents";
@@ -224,4 +224,57 @@ export async function getNotices(): Promise<{ unread: number; items: Notice[] } 
 export async function markNoticesSeen() {
   const user = await getUser();
   if (user) await db.user.update({ where: { id: user.id }, data: { notifSeenAt: new Date() } });
+}
+
+/* ---------- रकम तथा जिन्सी बुझेको भरपाई (भेटी): a register on its own, linked to nothing else ---------- */
+const isoDate = (m: string) => z.string().regex(/^\d{4}-\d{2}-\d{2}$/, m);
+const bhetiSchema = z.object({
+  date: isoDate("भरपाई मिति (इति संवत) भर्नुहोस्।"),
+  fromDate: isoDate("भण्डारण सुरु मिति भर्नुहोस्।"),
+  toDate: isoDate("भण्डारण अन्तिम मिति भर्नुहोस्।"),
+  staffName: z.string().trim().min(1, "बुझिलिने कर्मचारीको नाम भर्नुहोस्।").max(200),
+  policeName: z.string().trim().min(1, "बुझाउने प्रहरीको नाम भर्नुहोस्।").max(200),
+  lines: z.array(z.object({ description: z.string().trim().max(200), quantity: z.string().trim().max(200), remarks: z.string().trim().max(300) }))
+    .transform((ls) => ls.filter((l) => l.description || l.quantity || l.remarks))
+    .refine((ls) => ls.length > 0 && ls.length <= 30, "कम्तीमा एउटा विवरण भर्नुहोस्।")
+    .refine((ls) => ls.every((l) => l.description), "हरेक पङ्क्तिमा विवरण भर्नुहोस्।"),
+  note: opt(1000),
+}).refine((d) => d.fromDate <= d.toDate, { message: "भण्डारणको सुरु मिति अन्तिम मितिभन्दा पछि हुन मिल्दैन।" });
+const bhetiWriter = (u: docs.Actor) => need(u.role === "ADMIN" || u.role === "STOREKEEPER", "भेटी भरपाई एडमिन वा स्टोरकिपरले मात्र भर्न सक्छन्।");
+
+export async function saveBheti(id: string | null, input: unknown) {
+  return run(async (u) => {
+    bhetiWriter(u);
+    const d = bhetiSchema.parse(input);
+    const data = { date: dateOf(d.date), fromDate: dateOf(d.fromDate), toDate: dateOf(d.toDate), staffName: d.staffName, policeName: d.policeName, lines: d.lines, note: d.note };
+    return officeTx(u.officeId, async (tx) => {
+      const fyStartYear = fyStartYearOf(d.date);
+      if (id) {
+        const old = await tx.bhetiReceipt.findFirst({ where: { id, officeId: u.officeId } });
+        need(old, "यो भरपाई भेटिएन।");
+        // A receipt moved into another fiscal year takes the next number there.
+        const no = old!.fyStartYear === fyStartYear ? old!.no : ((await tx.bhetiReceipt.aggregate({ where: { officeId: u.officeId, fyStartYear }, _max: { no: true } }))._max.no ?? 0) + 1;
+        const now = await tx.bhetiReceipt.update({ where: { id }, data: { ...data, fyStartYear, no } });
+        await docs.audit(tx, u, "UPDATE", "BHETI_RECEIPT", id, String(now.no), old, now);
+        return id;
+      }
+      const no = ((await tx.bhetiReceipt.aggregate({ where: { officeId: u.officeId, fyStartYear }, _max: { no: true } }))._max.no ?? 0) + 1;
+      const row = await tx.bhetiReceipt.create({ data: { ...data, fyStartYear, no, officeId: u.officeId, createdById: u.id } });
+      await docs.audit(tx, u, "CREATE", "BHETI_RECEIPT", row.id, String(no), undefined, row);
+      return row.id;
+    });
+  });
+}
+/** Admin only, with the password. The audit log keeps the whole record. */
+export async function deleteBheti(id: string, password: string) {
+  return run(async (u) => {
+    onlyAdmin(u);
+    await officeTx(u.officeId, async (tx) => {
+      need(await passwordOk(tx, u.id, typeof password === "string" ? password : ""), "पासवर्ड मिलेन। केही पनि मेटाइएको छैन।");
+      const old = await tx.bhetiReceipt.findFirst({ where: { id: String(id), officeId: u.officeId } });
+      need(old, "यो भरपाई भेटिएन।");
+      await tx.bhetiReceipt.delete({ where: { id: old!.id } });
+      await docs.audit(tx, u, "DELETE", "BHETI_RECEIPT", old!.id, String(old!.no), old);
+    });
+  });
 }

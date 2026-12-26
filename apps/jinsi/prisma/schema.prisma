@@ -141,6 +141,7 @@ model Office {
   disposals              Disposal[]
   paymentRecommendations PaymentRecommendation[]
   recycleBatches         RecycleBatch[]
+  bhetiReceipts          BhetiReceipt[]
 }
 
 model User {
@@ -196,6 +197,7 @@ model User {
   paymentRecommendationRecommended PaymentRecommendation[] @relation("PaymentRecommendationRecommended")
   paymentRecommendationApproved    PaymentRecommendation[] @relation("PaymentRecommendationApproved")
   paymentRecommendationReversed    PaymentRecommendation[] @relation("PaymentRecommendationReversed")
+  bhetiReceipts                    BhetiReceipt[]
 }
 
 model FiscalYear {
@@ -929,4 +931,34 @@ model RecycleRow {
 
   @@index([tableName, rowId])
   @@index([batchId, tableName, docId])
+}
+
+/// रकम तथा जिन्सी बुझेको भरपाई: भेटी (नगद, सुन चाँदी) प्रहरी चौकीबाट बुझिलिएको अभिलेख।
+/// Stands alone: it touches no stock, ledger or Lekha record.
+model BhetiReceipt {
+  id          String   @id @default(cuid())
+  officeId    String
+  office      Office   @relation(fields: [officeId], references: [id])
+  /// Nepali fiscal year the receipt date falls in (2082 for 2082/83); numbers restart each year
+  fyStartYear Int
+  no          Int
+  /// इति संवत: the day the receipt was signed
+  date        DateTime @db.Date
+  /// the period the offerings were kept at the police post
+  fromDate    DateTime @db.Date
+  toDate      DateTime @db.Date
+  /// समितिको कर्मचारी (बुझिलिने)
+  staffName   String
+  /// प्रहरी (बुझाउने)
+  policeName  String
+  /// [{ description, quantity, remarks }]
+  lines       Json
+  note        String?
+  createdById String
+  createdBy   User     @relation(fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([officeId, fyStartYear, no])
+  @@index([officeId, date])
 }
