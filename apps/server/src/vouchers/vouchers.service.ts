@@ -11,6 +11,7 @@ import { AuditService } from '../audit/audit.service';
 import { AppError, Conflict, Forbidden, NotFound } from '../common/errors';
 import { isLekhaAdmin, type Actor } from '../common/actor';
 import { accountBalance, allocations, expenseByStatus, netByAccount, openings, reservedByAccount, voucherHeads } from './ledger';
+import { notifyJinsiForVouchers } from '../notifications/notifications.controller';
 import { adDate, findFiscalYear, assertPeriodOpen } from '../master/fiscal';
 
 export interface SourceCols {
@@ -625,6 +626,7 @@ export class VouchersService {
       include: voucherInclude,
     });
     await this.audit.record(tx, actor, 'APPROVE', 'Voucher', id, { status: v.status }, { status: after.status, number: after.number, budgetOverrideReason: override, ...(opts.allowNegative ? { allowNegative: true } : {}) });
+    await notifyJinsiForVouchers(tx, actor.orgId, 'PR_PAID', [after]);
     return after;
   }
 
@@ -651,6 +653,7 @@ export class VouchersService {
       await tx.voucherPayee.updateMany({ where: { depositVoucherId: id }, data: { depositVoucherId: null } });
       const after = await tx.voucher.update({ where: { id }, data: { status: 'CANCELLED', cancelledById: actor.userId, cancelledAt: new Date(), cancelReason: reason.trim(), version: { increment: 1 } }, include: voucherInclude });
       await this.audit.record(tx, actor, 'CANCEL', 'Voucher', id, { status: v.status }, { status: 'CANCELLED', reason });
+      await notifyJinsiForVouchers(tx, actor.orgId, 'PR_VOUCHER_CANCELLED', [after], { reason: reason.trim() });
       return after;
     });
   }

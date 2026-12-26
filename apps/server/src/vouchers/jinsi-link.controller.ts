@@ -7,6 +7,7 @@ import { Conflict, NotFound } from '../common/errors';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { VouchersService } from './vouchers.service';
+import { notifyJinsi } from '../notifications/notifications.controller';
 
 /**
  * जिन्सी खाता ↔ लेखा. Jinsi Khata (apps/jinsi) does the माग, खरिद आदेश, दाखिला, stock and भुक्तानी सिफारिस.
@@ -82,6 +83,7 @@ export class JinsiLinkController {
       } as Parameters<VouchersService['create']>[2],
       { paymentRequestId: r.id },
     );
+    await notifyJinsi(this.prisma, a.orgId, 'PR_VOUCHER_MADE', r.sourceId, { no: r.sourceNo, order: r.orderNo, vendor: r.vendorName, amount: r.amount.toString() });
     const fund = await this.prisma.fund.findUniqueOrThrow({ where: { id: r.fundId } });
     return { id: v.id, fund: { source: fund.source, nature: fund.nature } };
   }
@@ -104,7 +106,10 @@ export class JinsiLinkController {
         throw Conflict('PAYMENT_REQUEST_DELETE_HAS_VOUCHER', { nos: nos.join(', ') });
       }
       const { count } = await tx.paymentRequest.deleteMany({ where: { id: { in: ids }, orgId: a.orgId } });
-      for (const r of reqs) await this.audit.record(tx, a, 'DELETE', 'PaymentRequest', r.id, r, { reason });
+      for (const r of reqs) {
+        await this.audit.record(tx, a, 'DELETE', 'PaymentRequest', r.id, r, { reason });
+        await notifyJinsi(tx, a.orgId, 'PR_DELETED', r.sourceId, { no: r.sourceNo, order: r.orderNo, vendor: r.vendorName, amount: r.amount.toString(), reason });
+      }
       return { count };
     });
   }
@@ -144,6 +149,7 @@ export class JinsiLinkController {
       if (before.status !== 'OPEN') throw Conflict('RESERVATION_NOT_OPEN');
       const after = await tx.budgetReservation.update({ where: { id }, data: { status: 'RELEASED', releasedAt: new Date(), releasedBy: a.fullName || a.username, releaseReason: reason } });
       await this.audit.record(tx, a, 'RELEASE', 'BudgetReservation', id, before, after);
+      await notifyJinsi(tx, a.orgId, 'PO_HOLD_RELEASED', before.sourceId, { no: before.sourceNo, amount: before.amount.toString(), reason });
       return after;
     });
   }

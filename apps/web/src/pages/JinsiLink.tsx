@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FilePlus2, Search, Trash2 } from 'lucide-react';
 import { parseAmount, toDecimalString } from '@pa/core';
 import { api, post } from '../lib/api';
@@ -29,7 +29,9 @@ const TONE = { PENDING: 'warn', IN_PROGRESS: 'primary', PAID: 'success', WITHDRA
  */
 export default function JinsiLinkPage() {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<'requests' | 'budget'>('requests');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<'requests' | 'budget'>(params.get('tab') === 'budget' ? 'budget' : 'requests');
+  useEffect(() => setTab(params.get('tab') === 'budget' ? 'budget' : 'requests'), [params]); // a notice can link here with ?tab=budget
   return (
     <div>
       <PageTitle>{t('jinsiLink.title')}</PageTitle>

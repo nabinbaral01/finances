@@ -3,17 +3,17 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { Prisma, type AssetCondition, type DocType, type ItemType } from "@prisma/client";
 import { z } from "zod";
-import { officeTx } from "@/lib/db";
+import { db, officeTx } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { getUser } from "@/lib/context";
-import { DOCS, DEFAULT_FORM_NUMBERS } from "@/lib/docs/config";
+import { DOCS, DEFAULT_FORM_NUMBERS, docHref } from "@/lib/docs/config";
 import { isoOf } from "@/lib/dates";
 import { toLatin } from "@/lib/format";
 import { DEFAULT_UNITS, isUnitName } from "@/lib/units";
 import * as docs from "@/lib/services/documents";
 import * as admin from "@/lib/services/admin";
 import * as bin from "@/lib/services/recycle";
-import { passwordOk } from "@/lib/lekha";
+import { lekhaNotices, passwordOk } from "@/lib/lekha";
 
 export type Result = { ok: true; id?: string } | { ok: false; error: string };
 
@@ -201,4 +201,27 @@ export async function setPref(key: "fy" | "digits", value: string) {
   if (key !== "fy" && key !== "digits") return;
   (await cookies()).set(key, value.slice(0, 60), { httpOnly: true, sameSite: "lax", maxAge: 31536000, path: "/" });
   revalidatePath("/", "layout");
+}
+
+/* सूचना from the Lekha system (top bar). Every Jinsi user sees them; each user has their own "read up to". */
+export type Notice = { id: string; kind: string; data: Record<string, string | number | null>; at: string; href: string | null };
+export async function getNotices(): Promise<{ unread: number; items: Notice[] } | null> {
+  const user = await getUser();
+  if (!user) return null;
+  const me = await db.user.findUnique({ where: { id: user.id }, select: { notifSeenAt: true } });
+  const { items, unread } = await lekhaNotices(me?.notifSeenAt ?? null);
+  const ids = [...new Set(items.map((n) => n.refId).filter(Boolean))];
+  const [recs, orders] = await Promise.all([
+    db.paymentRecommendation.findMany({ where: { id: { in: ids }, officeId: user.officeId }, select: { id: true, itemType: true } }),
+    db.purchaseOrder.findMany({ where: { id: { in: ids }, officeId: user.officeId }, select: { id: true, itemType: true } }),
+  ]);
+  const href = (n: { kind: string; refId: string }) => {
+    const rec = n.kind.startsWith("PR_") && recs.find((r) => r.id === n.refId), po = n.kind.startsWith("PO_") && orders.find((o) => o.id === n.refId);
+    return rec ? docHref("PAYMENT", rec.itemType, rec.id) : po ? docHref("PURCHASE_ORDER", po.itemType, po.id) : null;
+  };
+  return { unread, items: items.map((n) => ({ id: n.id, kind: n.kind, data: n.data ?? {}, at: n.createdAt.toISOString(), href: href(n) })) };
+}
+export async function markNoticesSeen() {
+  const user = await getUser();
+  if (user) await db.user.update({ where: { id: user.id }, data: { notifSeenAt: new Date() } });
 }

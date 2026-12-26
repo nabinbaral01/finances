@@ -143,6 +143,7 @@ model User {
   updatedAt      DateTime  @updatedAt
 
   sessions Session[]
+  notifSeenAt    DateTime? // Lekha notifications read up to here
 }
 
 model Session {
@@ -600,4 +601,19 @@ model PaymentRequest {
   withdrawnAt   DateTime?
 
   @@index([orgId, status])
+}
+
+/// Notices between Lekha and Jinsi Khata (one database). audience: who sees it, LEKHA or JINSI. kind + data are
+/// turned into text by each side in its own language. refId: the Jinsi document it is about (भुक्तानी सिफारिस or
+/// खरिद आदेश id). Read state is per user: User.notifSeenAt here, jinsi."User"."notifSeenAt" in Jinsi.
+model Notification {
+  id        String   @id @default(uuid())
+  orgId     String
+  audience  String
+  kind      String
+  data      Json     @default("{}")
+  refId     String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([audience, createdAt])
 }

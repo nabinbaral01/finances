@@ -21,8 +21,13 @@ import { docTotals, sum } from "./ledger/math";
 /** Lekha's schema in the shared database. */
 const LEKHA_SCHEMA = process.env.LEKHA_SCHEMA || "public";
 if (!/^[a-z_][a-z0-9_]*$/.test(LEKHA_SCHEMA)) throw new Error(`Bad LEKHA_SCHEMA: ${LEKHA_SCHEMA}`);
-type LekhaTable = "Session" | "User" | "Organization" | "LedgerAccount" | "BudgetSubHead" | "Fund" | "FiscalYear" | "BudgetStatus" | "BudgetReservation" | "PaymentRequest" | "Voucher" | "VoucherLine";
+type LekhaTable = "Session" | "User" | "Organization" | "LedgerAccount" | "BudgetSubHead" | "Fund" | "FiscalYear" | "BudgetStatus" | "BudgetReservation" | "PaymentRequest" | "Voucher" | "VoucherLine" | "Notification";
 const T = (table: LekhaTable) => Prisma.raw(`"${LEKHA_SCHEMA}"."${table}"`);
+
+/** A notice for the Lekha system (shown in its top bar). amount: paisa as a string. refId: this Jinsi document. */
+async function notifyLekha(tx: Tx, orgId: string, kind: "PR_SENT" | "PR_WITHDRAWN" | "PO_RESERVED" | "PO_RELEASED", refId: string, data: Record<string, string | number | null>) {
+  await tx.$executeRaw`INSERT INTO ${T("Notification")} ("id", "orgId", "audience", "kind", "data", "refId", "createdAt") VALUES (gen_random_uuid()::text, ${orgId}, 'LEKHA', ${kind}, ${JSON.stringify(data)}::jsonb, ${refId}, (${new Date().toISOString()}::timestamptz AT TIME ZONE 'UTC'))`;
+}
 
 /** Lekha's session cookie (httpOnly, same site): set by Lekha's login, read here. */
 export const LEKHA_COOKIE = "pa_session";
@@ -181,13 +186,15 @@ export async function reserveBudget(tx: Tx, user: { name?: string | null }, po: 
     ON CONFLICT ("sourceId") DO UPDATE SET "orgId" = EXCLUDED."orgId", "fiscalYearId" = EXCLUDED."fiscalYearId", "fundId" = EXCLUDED."fundId", "accountId" = EXCLUDED."accountId",
       "amount" = EXCLUDED."amount", "status" = 'OPEN', "sourceNo" = EXCLUDED."sourceNo", "description" = EXCLUDED."description", "createdBy" = EXCLUDED."createdBy",
       "createdAt" = now(), "releasedAt" = NULL, "releasedBy" = NULL, "releaseReason" = NULL`;
+  await notifyLekha(tx, p.fund.orgId, "PO_RESERVED", po.id, { no: po.no, vendor: po.supplierName ?? "", amount: amount.toString(), head: `${p.code} ${p.account!.name}` });
   return { amount, available };
 }
 
 /** खरिद आदेश उल्टो प्रविष्टि (or recycle bin): what is left of its रोक्का is free again. */
 export async function releaseBudget(tx: Tx, poId: string, by: string, reason: string) {
-  await tx.$executeRaw`UPDATE ${T("BudgetReservation")} SET "status" = 'RELEASED', "releasedAt" = now(), "releasedBy" = ${by}, "releaseReason" = ${reason.slice(0, 500)}
-    WHERE "sourceId" = ${poId} AND "status" = 'OPEN'`;
+  const freed = await tx.$queryRaw<{ orgId: string; sourceNo: number; amount: bigint }[]>`UPDATE ${T("BudgetReservation")} SET "status" = 'RELEASED', "releasedAt" = now(), "releasedBy" = ${by}, "releaseReason" = ${reason.slice(0, 500)}
+    WHERE "sourceId" = ${poId} AND "status" = 'OPEN' RETURNING "orgId", "sourceNo", "amount"`;
+  for (const r of freed) await notifyLekha(tx, r.orgId, "PO_RELEASED", poId, { no: r.sourceNo, amount: r.amount.toString(), reason: reason.slice(0, 300) });
 }
 
 /** भुक्तानी सिफारिस स्वीकृत: sent to Lekha for the payment voucher. No money moves here. */
@@ -209,6 +216,7 @@ export async function sendPaymentRequest(tx: Tx, user: { name?: string | null },
       ${rec.date}::date, ${vendor.slice(0, 300)}, ${pan.slice(0, 9)}, ${(receipt.billNo ?? "").slice(0, 100)}, ${receipt.billDate}::date, ${receipt.vatApplicable}, ${amount}, ${items.slice(0, 300)}, 'PENDING', ${user.name ?? ""})
     ON CONFLICT ("sourceId") DO UPDATE SET "status" = 'PENDING', "withdrawnAt" = NULL, "fundId" = EXCLUDED."fundId", "accountId" = EXCLUDED."accountId",
       "expenseCode" = EXCLUDED."expenseCode", "activityNo" = EXCLUDED."activityNo", "reservationId" = EXCLUDED."reservationId", "amount" = EXCLUDED."amount", "dateAd" = EXCLUDED."dateAd"`;
+  await notifyLekha(tx, p.fund.orgId, "PR_SENT", rec.id, { no: rec.no, order: po?.no ?? null, vendor, amount: amount.toString() });
 }
 
 /** भुक्तानी सिफारिस उल्टो प्रविष्टि (or recycle bin): taken back from Lekha, unless the accountant already made its voucher. */
@@ -217,7 +225,9 @@ export async function withdrawPaymentRequest(tx: Tx, recId: string) {
     SELECT v."number", v."status"::text AS "status" FROM ${T("Voucher")} v JOIN ${T("PaymentRequest")} q ON q."id" = v."paymentRequestId"
     WHERE q."sourceId" = ${recId} AND v."status" <> 'CANCELLED' LIMIT 1`;
   must(!v, `लेखा शाखाले यो सिफारिसको भुक्तानी भौचर${v?.number ? ` (गो.भौ.नं. ${toDev(v.number)})` : ""} बनाइसकेको छ। पहिले लेखाबाट भौचर रद्द हुनुपर्छ।`);
-  await tx.$executeRaw`UPDATE ${T("PaymentRequest")} SET "status" = 'WITHDRAWN', "withdrawnAt" = now() WHERE "sourceId" = ${recId} AND "status" = 'PENDING'`;
+  const gone = await tx.$queryRaw<{ orgId: string; sourceNo: number; orderNo: number | null; vendorName: string; amount: bigint }[]>`UPDATE ${T("PaymentRequest")} SET "status" = 'WITHDRAWN', "withdrawnAt" = now()
+    WHERE "sourceId" = ${recId} AND "status" = 'PENDING' RETURNING "orgId", "sourceNo", "orderNo", "vendorName", "amount"`;
+  for (const r of gone) await notifyLekha(tx, r.orgId, "PR_WITHDRAWN", recId, { no: r.sourceNo, order: r.orderNo, vendor: r.vendorName, amount: r.amount.toString() });
 }
 
 /** बजेट स्थिति for Jinsi: per fund and head स्वीकृत / रोक्का / खर्च / बाँकी, and the open रोक्का of orders. */
@@ -268,4 +278,11 @@ export async function passwordOk(tx: Tx, jinsiUserId: string, password: string) 
     hash = r?.h ?? "";
   }
   return hash.startsWith("$2") && (await bcrypt.compare(password, hash));
+}
+
+/** Notices from Lekha for Jinsi (public."Notification", audience JINSI): the newest 30, and how many are newer than `seenAt` (up to 99). */
+export async function lekhaNotices(seenAt: Date | null) {
+  const rows = await db.$queryRaw<{ id: string; kind: string; data: Record<string, string | number | null>; refId: string; createdAt: Date }[]>`
+    SELECT "id", "kind", "data", "refId", "createdAt" FROM ${T("Notification")} WHERE "audience" = 'JINSI' ORDER BY "createdAt" DESC LIMIT 99`;
+  return { items: rows.slice(0, 30), unread: rows.filter((r) => !seenAt || r.createdAt > seenAt).length };
 }

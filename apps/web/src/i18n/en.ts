@@ -164,6 +164,13 @@ const en: typeof ne = {
     approve: 'Approve this voucher? Once approved it posts to every book and cannot be changed.', submit: 'Submit for approval?', cancel: 'Cancel this voucher? It stays visible in the list as "Cancelled".',
     reject: 'Send this voucher back?', deposit: 'Create a voucher to deposit the selected TDS?',
   },
+  notif: {
+    title: 'Notices from Jinsi Khata', all: 'See all recommendations', none: 'No notices.',
+    PR_SENT: 'Payment recommendation no. {{no}} arrived from Jinsi: {{vendor}}, Rs. {{amount}}. Voucher to be made.',
+    PR_WITHDRAWN: 'Jinsi withdrew payment recommendation no. {{no}} ({{vendor}}, Rs. {{amount}}).',
+    PO_RESERVED: 'Purchase order no. {{no}} approved in Jinsi: Rs. {{amount}} budget held on {{head}}.',
+    PO_RELEASED: 'Purchase order no. {{no}} reversed in Jinsi: Rs. {{amount}} budget hold released ({{reason}}).',
+  },
   jinsiLink: {
     title: 'Jinsi Khata: payment recommendations and budget holds',
     tab: { requests: 'Payment recommendations', budget: 'Budget status and holds' },

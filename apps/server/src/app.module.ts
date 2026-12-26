@@ -13,12 +13,13 @@ import { VouchersController } from './vouchers/vouchers.controller';
 import { SalaryController } from './salary/salary.controller';
 import { RenumberController } from './vouchers/renumber.controller';
 import { JinsiLinkController } from './vouchers/jinsi-link.controller';
+import { NotificationsController } from './notifications/notifications.controller';
 import { ReportsService } from './reports/reports.service';
 import { ReportsController } from './reports/reports.controller';
 import { AllExceptionsFilter } from './common/exception.filter';
 
 @Module({
-  controllers: [AuthController, MasterController, RecycleController, VouchersController, RenumberController, ReportsController, SalaryController, JinsiLinkController],
+  controllers: [AuthController, MasterController, RecycleController, VouchersController, RenumberController, ReportsController, SalaryController, JinsiLinkController, NotificationsController],
   providers: [
     PrismaService,
     AuditService,

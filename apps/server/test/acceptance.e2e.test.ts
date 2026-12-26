@@ -1196,6 +1196,12 @@ describe('जिन्सी खाता: बजेट रोक्का and �
     expect((await as('lekha').post(`/budget-reservations/${res.id}/release`, { reason: 'आदेश पूरा भयो' })).status).toBe(403);
     expect((await as('admin').post(`/budget-reservations/${res.id}/release`, { reason: 'आदेश पूरा भयो' })).body.status).toBe('RELEASED');
     expect((await as('admin').post(`/budget-reservations/${res.id}/release`, { reason: 'आदेश पूरा भयो' })).body.code).toBe('RESERVATION_NOT_OPEN');
+
+    // Jinsi is told: voucher being made, paid (with its number), hold released (with the reason).
+    const told = await prisma.notification.findMany({ where: { audience: 'JINSI', refId: { in: ['jinsi-rec-1', 'jinsi-po-1'] } }, orderBy: { createdAt: 'asc' } });
+    expect(told.map((n) => n.kind)).toEqual(['PR_VOUCHER_MADE', 'PR_PAID', 'PO_HOLD_RELEASED']);
+    expect(told[1].data).toMatchObject({ no: 3, voucherNo: ok.body.number });
+    expect(told[2].data).toMatchObject({ no: 7, reason: 'आदेश पूरा भयो' });
     expect((await as('auditor').get('/audit/verify')).body.intact).toBe(true);
   });
 
@@ -1225,7 +1231,28 @@ describe('जिन्सी खाता: बजेट रोक्का and �
     expect(left).toContain(used.id);
     const log = await prisma.auditLog.findMany({ where: { entity: 'PaymentRequest', action: 'DELETE', entityId: { in: ids(pending, withdrawn) } } });
     expect(log).toHaveLength(2);
+    const told = await prisma.notification.findMany({ where: { audience: 'JINSI', kind: 'PR_DELETED', refId: { in: ['jinsi-del-1', 'jinsi-del-2'] } } });
+    expect(told).toHaveLength(2);
+    expect(told[0].data).toMatchObject({ reason: 'जिन्सीले फिर्ता लिएको / दोहोरो' });
     expect((await as('auditor').get('/audit/verify')).body.intact).toBe(true);
+  });
+});
+
+describe('सूचना (notices from Jinsi Khata)', () => {
+  test('each user has their own unread count; opening the list marks it read', async () => {
+    const orgId = (await prisma.fund.findUniqueOrThrow({ where: { id: fund } })).orgId;
+    await as('lekha').post('/notifications/seen').expect(201);
+    await as('auditor').post('/notifications/seen').expect(201);
+    await new Promise((r) => setTimeout(r, 20));
+    await prisma.notification.create({ data: { orgId, audience: 'LEKHA', kind: 'PR_SENT', refId: 'jinsi-rec-x', data: { no: 12, vendor: 'परीक्षण', amount: '250000' } } });
+    await prisma.notification.create({ data: { orgId, audience: 'JINSI', kind: 'PR_PAID', refId: 'jinsi-rec-x', data: { no: 12 } } }); // not for Lekha
+    const before = (await as('lekha').get('/notifications')).body;
+    expect(before.unread).toBe(1);
+    expect(before.items[0]).toMatchObject({ kind: 'PR_SENT', data: { no: 12, amount: '250000' } });
+    expect(before.items.every((n: { kind: string }) => n.kind !== 'PR_PAID')).toBe(true);
+    await as('lekha').post('/notifications/seen').expect(201);
+    expect((await as('lekha').get('/notifications')).body.unread).toBe(0);
+    expect((await as('auditor').get('/notifications')).body.unread).toBe(1); // another user has not opened it yet
   });
 });
 

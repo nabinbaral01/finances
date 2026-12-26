@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { BS_MONTHS_NE, parseBs, toDecimalString } from '@pa/core';
 import { PrismaService, type Tx } from '../prisma.service';
+import { notifyJinsiForVouchers } from '../notifications/notifications.controller';
 import { depositNarration } from '../vouchers/numbering';
 import { AuditService } from '../audit/audit.service';
 import { Actor, CurrentActor, Roles } from '../common/actor';
@@ -145,6 +146,7 @@ export class RecycleController {
         const c = counters.find((x) => x.fundId === s.fundId && x.fiscalYearId === s.fiscalYearId);
         if (c && next < c.nextNumber) await tx.voucherCounter.update({ where: { fundId_fiscalYearId: s }, data: { nextNumber: next } });
       }
+      await notifyJinsiForVouchers(tx, a.orgId, 'PR_VOUCHER_DELETED', vouchers, { reason });
       await this.audit.record(tx, a, 'DELETE_VOUCHER', 'RecycleBin', batch.id, { vouchers: vouchers.map((v) => ({ id: v.id, number: v.number, dateBs: v.dateBs, narration: v.narration, totalAmount: v.totalAmount })) }, { reason });
       return { id: batch.id, count };
     }, LONG);

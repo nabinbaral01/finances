@@ -9,6 +9,7 @@ import { ArrowLeftRight, Wallet, Boxes, ChevronDown, ClipboardCheck, FileClock, 
 import { L, tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { DigitToggle, FySelect, LangToggle } from "./prefs";
+import { Notices } from "./notices";
 
 // The order the office asked for: the same four first in both groups. The other खर्च हुने forms are linked from /kharcha.
 const sub = (kind: "khapne" | "kharcha"): [string, string][] => [
@@ -70,6 +71,7 @@ export function Shell({ user, office, fyId, fys, dev, children }: {
         <button type="button" className="lg:hidden" aria-label={tr("मेनु")} aria-expanded={open} onClick={() => setOpen(true)}><Menu className="size-5" /></button>
         <p className="min-w-0 flex-1 truncate font-bold text-accent">{office}</p>
         {user.mainAdmin && <a href={LEKHA_HOME} className="flex h-9 items-center gap-1.5 rounded-md border border-line px-2.5 text-sm hover:bg-canvas" title={tr("लेखा प्रणालीमा जानुहोस्")}><ArrowLeftRight className="size-4" aria-hidden /><span className="hidden sm:inline">{tr("लेखा प्रणाली")}</span></a>}
+        <Notices />
         <div className="hidden sm:block"><LangToggle /></div>
         <div className="hidden sm:block"><DigitToggle dev={dev} /></div>
         <FySelect value={fyId} options={fys} />

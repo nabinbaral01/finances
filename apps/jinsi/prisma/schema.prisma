@@ -158,6 +158,8 @@ model User {
   active                           Boolean                 @default(true)
   failedLogins                     Int                     @default(0)
   lockedUntil                      DateTime?
+  /// notices from Lekha (public."Notification", audience JINSI) read up to here
+  notifSeenAt                      DateTime?
   createdAt                        DateTime                @default(now())
   approvals                        Approval[]
   auditLogs                        AuditLog[]
