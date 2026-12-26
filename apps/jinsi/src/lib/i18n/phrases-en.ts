@@ -332,5 +332,9 @@ const phrasesEn: Record<string, string> = {
   "निष्क्रिय सामान लुकाउनुहोस्": "Hide inactive items",
   "बाँकी नभएका {0} वटा निष्क्रिय सामान लुकाइएको छ।": "{0} inactive items with nothing left are hidden.",
   "देखाउनुहोस्": "Show",
+  "सक्रिय मात्र": "Active only",
+  "निष्क्रिय मात्र": "Inactive only",
+  "सक्रिय र निष्क्रिय": "Active and inactive",
+  "{0} वटा निष्क्रिय (मेटाइएका तर पुराना कागजातमा प्रयोग भएका) सामान लुकाइएको छ।": "{0} inactive items (deleted but used in old documents) are hidden.",
 };
 export default phrasesEn;
