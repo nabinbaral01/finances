@@ -13,6 +13,7 @@ import { DEFAULT_UNITS, isUnitName } from "@/lib/units";
 import * as docs from "@/lib/services/documents";
 import * as admin from "@/lib/services/admin";
 import * as bin from "@/lib/services/recycle";
+import { passwordOk } from "@/lib/lekha";
 
 export type Result = { ok: true; id?: string } | { ok: false; error: string };
 
@@ -82,6 +83,46 @@ export async function saveItem(id: string | null, input: unknown) {
       const it = old ? await tx.item.update({ where: { id: old.id }, data: d }) : await tx.item.create({ data: { ...d, officeId: u.officeId } });
       await docs.audit(tx, u, old ? "UPDATE" : "CREATE", "ITEM", it.id, it.code, old ?? undefined, it);
       return it.id;
+    });
+  });
+}
+
+/* सामान मेटाउने (Jinsi admins only, password confirmed). An item that any ledger entry, stock, asset unit,
+ * inspection or document line (also one in the recycle bin) still points to cannot leave the books: it is
+ * made inactive instead, so it drops out of new forms while old records stay correct. */
+export type ItemDeletePlan = { remove: { id: string; code: string; name: string }[]; deactivate: { id: string; code: string; name: string }[] };
+const itemIds = z.array(z.string().min(1).max(40)).min(1, "कम्तीमा एउटा सामान छान्नुहोस्।").max(500);
+async function planItemDelete(tx: Prisma.TransactionClient, officeId: string, ids: string[]): Promise<ItemDeletePlan> {
+  const items = await tx.item.findMany({
+    where: { officeId, id: { in: ids } }, orderBy: { code: "asc" },
+    select: { id: true, code: true, name: true, _count: { select: { entries: true, lots: true, units: true, inspectionLines: true, requisitionLines: true, purchaseOrderLines: true, receiptLines: true, issueLines: true, transferLines: true, disposalLines: true } } },
+  });
+  const used = (i: (typeof items)[number]) => Object.values(i._count).some((n) => n > 0);
+  const pick = ({ id, code, name }: (typeof items)[number]) => ({ id, code, name });
+  return { remove: items.filter((i) => !used(i)).map(pick), deactivate: items.filter(used).map(pick) };
+}
+export async function itemDeletePreview(ids: string[]): Promise<{ ok: true; plan: ItemDeletePlan } | { ok: false; error: string }> {
+  let plan: ItemDeletePlan | null = null;
+  const r = await run(async (u) => { onlyAdmin(u); plan = await officeTx(u.officeId, (tx) => planItemDelete(tx, u.officeId, itemIds.parse(ids))); }, false);
+  return r.ok && plan ? { ok: true, plan } : { ok: false, error: r.ok ? "अनुरोध मिलेन।" : r.error };
+}
+export async function deleteItems(ids: string[], password: string) {
+  return run(async (u) => {
+    onlyAdmin(u);
+    const sel = itemIds.parse(ids);
+    await officeTx(u.officeId, async (tx) => {
+      need(await passwordOk(tx, u.id, typeof password === "string" ? password : ""), "पासवर्ड मिलेन। केही पनि मेटाइएको छैन।");
+      const plan = await planItemDelete(tx, u.officeId, sel);
+      for (const i of plan.remove) {
+        const old = await tx.item.delete({ where: { id: i.id } });
+        await docs.audit(tx, u, "DELETE", "ITEM", i.id, i.code, old);
+      }
+      for (const i of plan.deactivate) {
+        const old = await tx.item.findUniqueOrThrow({ where: { id: i.id } });
+        if (!old.active) continue;
+        const now = await tx.item.update({ where: { id: i.id }, data: { active: false } });
+        await docs.audit(tx, u, "UPDATE", "ITEM", i.id, i.code, old, now);
+      }
     });
   });
 }
