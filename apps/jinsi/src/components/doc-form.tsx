@@ -94,7 +94,9 @@ export function DocForm({ type, itemType, id, initial, items, units, suppliers, 
   const latin = (v: unknown) => toLatin(String(v ?? "")).trim();
   const fund = budget?.funds.find((x) => x.id === head.lekhaFundId);
   const headOptions = useMemo(() => {
-    const o = (budget?.heads ?? []).filter((h) => !fund || !h.nature || h.nature === fund.nature).map((h) => {
+    // Heads with budget left come first; those with nothing left (बाँकी ०) go to the end, each group in code order.
+    const empty = (h: FormBudget["heads"][number]) => fund !== undefined && !(Number(h.available[fund.id] ?? 0) > 0);
+    const o = (budget?.heads ?? []).filter((h) => !fund || !h.nature || h.nature === fund.nature).sort((a, b) => Number(empty(a)) - Number(empty(b))).map((h) => {
       const left = fund ? h.available[fund.id] : undefined;
       return { id: `${h.code}|${h.activityNo}`, label: `${h.code} — ${h.name}`, sub: [h.activityNo && tr("क्रियाकलाप नं. {0}", h.activityNo), left !== undefined && tr("बाँकी {0}", f.money(left))].filter(Boolean).join(" · ") || undefined };
     });
