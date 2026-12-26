@@ -1198,6 +1198,35 @@ describe('जिन्सी खाता: बजेट रोक्का and �
     expect((await as('admin').post(`/budget-reservations/${res.id}/release`, { reason: 'आदेश पूरा भयो' })).body.code).toBe('RESERVATION_NOT_OPEN');
     expect((await as('auditor').get('/audit/verify')).body.intact).toBe(true);
   });
+
+  test('ticked सिफारिस without a voucher can be deleted by the admin, with a reason; one with a voucher stays', async () => {
+    const orgId = (await prisma.fund.findUniqueOrThrow({ where: { id: fund } })).orgId;
+    const mk = (n: number, status = 'PENDING') =>
+      prisma.paymentRequest.create({
+        data: { orgId, fundId: fund, accountId: head['कार्यालय संचालन'], expenseCode: '22311', activityNo: '1', sourceId: `jinsi-del-${n}`, sourceNo: 900 + n,
+          dateAd: new Date('2025-08-20'), vendorName: 'मेटाउने परीक्षण', amount: 150000n, description: 'परीक्षण', status },
+      });
+    const pending = await mk(1), withdrawn = await mk(2, 'WITHDRAWN'), used = await mk(3);
+    expect((await as('lekha').post(`/payment-requests/${used.id}/voucher`)).status).toBe(201);
+
+    const ids = (...r: { id: string }[]) => r.map((x) => x.id);
+    expect((await as('lekha').post('/payment-requests/delete', { ids: ids(pending), reason: 'दोहोरो आएको' })).status).toBe(403);
+    expect((await as('admin').post('/payment-requests/delete', { ids: ids(pending), reason: 'छोटो' })).status).toBe(400);
+    const blocked = await as('admin').post('/payment-requests/delete', { ids: ids(pending, used), reason: 'दोहोरो आएको' });
+    expect(blocked.body.code).toBe('PAYMENT_REQUEST_DELETE_HAS_VOUCHER');
+    expect(await prisma.paymentRequest.count({ where: { id: { in: ids(pending, used) } } })).toBe(2); // nothing went
+
+    const done = await as('admin').post('/payment-requests/delete', { ids: ids(pending, withdrawn), reason: 'जिन्सीले फिर्ता लिएको / दोहोरो' });
+    expect(done.status).toBe(201);
+    expect(done.body.count).toBe(2);
+    const left = (await as('auditor').get('/payment-requests')).body.map((r: { id: string }) => r.id);
+    expect(left).not.toContain(pending.id);
+    expect(left).not.toContain(withdrawn.id);
+    expect(left).toContain(used.id);
+    const log = await prisma.auditLog.findMany({ where: { entity: 'PaymentRequest', action: 'DELETE', entityId: { in: ids(pending, withdrawn) } } });
+    expect(log).toHaveLength(2);
+    expect((await as('auditor').get('/audit/verify')).body.intact).toBe(true);
+  });
 });
 
 describe('लगइन पृष्ठको फोटो', () => {

@@ -177,6 +177,10 @@ const en: typeof ne = {
     approved: 'Approved budget', reserved: 'Held', spent: 'Spent', available: 'Available', used: 'Paid', held: 'Still held',
     reservations: 'Budget held for purchase orders', release: 'Release hold', released: 'Released', reason: 'Reason',
     releaseHint: 'The remaining hold of {{amount}} is released and can be spent elsewhere. The Jinsi purchase order itself is not changed.',
+    pendingSummary: '{{n}} recommendations waiting for a voucher, total {{amount}}.', searchHint: 'Search supplier, no., bill or PAN', pickAll: 'Select all that can be deleted',
+    picked: '{{n}} selected · total {{amount}}', deletePicked: 'Delete selected', clearPick: 'Clear selection',
+    cannotDelete: 'A voucher has been made from this. Cancel or delete the voucher first.', deleteTitle: 'Delete {{n}} payment recommendations',
+    deleteHelp: 'These recommendations leave this list and no voucher can be made from them. The Jinsi Khata document is not changed. The full details and the reason stay in the audit log.', deleteReasonHint: 'e.g. withdrawn by Jinsi, duplicate',
   },
   deleteVoucher: {
     button: 'Delete', title: 'Delete voucher (to the recycle bin)', confirm: 'Delete',
@@ -301,6 +305,7 @@ const en: typeof ne = {
     USERNAME_EXISTS: 'This username already exists.',
     CANNOT_DEMOTE_SELF: 'You cannot deactivate or demote your own account.',
     JINSI_ONLY: 'This account is for Jinsi Khata only. It has no access to the accounts system.',
+    PAYMENT_REQUEST_DELETE_HAS_VOUCHER: 'A voucher has already been made from recommendation no. {{nos}}. Cancel or delete that voucher first.',
     PAYMENT_REQUEST_WITHDRAWN: 'Jinsi Khata has withdrawn this payment recommendation.',
     PAYMENT_REQUEST_HAS_VOUCHER: 'A voucher has already been made from this recommendation.',
     PAYMENT_REQUEST_NO_HEAD: 'The expense head of the recommendation ({{code}}) is not in the accounts. It must be corrected in Jinsi Khata and sent again.',

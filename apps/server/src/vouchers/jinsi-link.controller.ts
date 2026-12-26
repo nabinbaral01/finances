@@ -86,6 +86,29 @@ export class JinsiLinkController {
     return { id: v.id, fund: { source: fund.source, nature: fund.nature } };
   }
 
+  /**
+   * Deletes भुक्तानी सिफारिस that no voucher was made from (withdrawn by Jinsi, or not to be paid), with a reason.
+   * One that has a voucher (not cancelled) stays: the voucher must be cancelled or deleted first. Jinsi is not
+   * changed; its page then shows no payment status for the सिफारिस. Each one goes whole into the audit log.
+   */
+  @Roles('SUPER_ADMIN')
+  @Post('payment-requests/delete')
+  async remove(@CurrentActor() a: Actor, @Body() body: unknown) {
+    const { ids, reason } = parse(z.object({ ids: z.array(z.string().uuid()).min(1).max(500), reason: z.string().trim().min(5).max(500) }), body);
+    return this.prisma.$transaction(async (tx) => {
+      const reqs = await tx.paymentRequest.findMany({ where: { id: { in: ids }, orgId: a.orgId } });
+      if (reqs.length !== new Set(ids).size) throw NotFound();
+      const linked = await tx.voucher.findMany({ where: { paymentRequestId: { in: ids }, status: { not: 'CANCELLED' } }, select: { paymentRequestId: true } });
+      if (linked.length) {
+        const nos = reqs.filter((r) => linked.some((v) => v.paymentRequestId === r.id)).map((r) => r.sourceNo).sort((x, y) => x - y);
+        throw Conflict('PAYMENT_REQUEST_DELETE_HAS_VOUCHER', { nos: nos.join(', ') });
+      }
+      const { count } = await tx.paymentRequest.deleteMany({ where: { id: { in: ids }, orgId: a.orgId } });
+      for (const r of reqs) await this.audit.record(tx, a, 'DELETE', 'PaymentRequest', r.id, r, { reason });
+      return { count };
+    });
+  }
+
   /** बजेट स्वीकृत / रोक्का / खर्च / बाँकी per fund and head ("BudgetStatus" view), plus every रोक्का of the year. */
   @Get('budget-status')
   async status(@CurrentActor() a: Actor, @Query() q: unknown) {
