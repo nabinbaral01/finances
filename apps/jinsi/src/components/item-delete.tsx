@@ -33,7 +33,7 @@ function Dialog({ ids, onClose, onDone }: { ids: string[]; onClose: () => void; 
         {!plan && !error && <p className="py-6 text-muted">{tr("सूची तयार हुँदैछ…")}</p>}
         {plan && <>
           {plan.remove.length > 0 && <><p className="mb-1 font-medium">{tr("{0} वटा सामान सूचीबाट सधैँका लागि मेटिन्छन्:", f.n(plan.remove.length))}</p><List rows={plan.remove} /></>}
-          {plan.deactivate.length > 0 && <><p className="mb-1 font-medium">{tr("{0} वटा सामान खाता वा कागजातमा प्रयोग भएकाले मेटिँदैनन्, निष्क्रिय मात्र हुन्छन्:", f.n(plan.deactivate.length))}</p>
+          {plan.deactivate.length > 0 && <><p className="mb-1 font-medium">{tr("{0} वटा सामान खाता, कागजात वा रिसाइकल बिनका कागजातमा प्रयोग भएकाले मेटिँदैनन्, निष्क्रिय मात्र हुन्छन्:", f.n(plan.deactivate.length))}</p>
             <p className="mb-1 text-sm text-muted">{tr("निष्क्रिय सामान नयाँ फाराममा देखिँदैन; पुराना खाता र प्रतिवेदन जस्ताको तस्तै रहन्छन्। सामानको पेज खोलेर फेरि सक्रिय गर्न सकिन्छ।")}</p><List rows={plan.deactivate} /></>}
           <Labeled label={tr("तपाईंको पासवर्ड")} required className="mb-3 max-w-xs"><Input type="password" autoComplete="current-password" required autoFocus value={password} onChange={(e) => setPassword(e.target.value)} /></Labeled>
         </>}

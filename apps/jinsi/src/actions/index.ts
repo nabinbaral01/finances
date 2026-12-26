@@ -97,7 +97,9 @@ async function planItemDelete(tx: Prisma.TransactionClient, officeId: string, id
     where: { officeId, id: { in: ids } }, orderBy: { code: "asc" },
     select: { id: true, code: true, name: true, _count: { select: { entries: true, lots: true, units: true, inspectionLines: true, requisitionLines: true, purchaseOrderLines: true, receiptLines: true, issueLines: true, transferLines: true, disposalLines: true } } },
   });
-  const used = (i: (typeof items)[number]) => Object.values(i._count).some((n) => n > 0);
+  // A document in the recycle bin keeps its lines as copies (RecycleRow); the database refuses to delete an item they name.
+  const binned = new Set((await tx.$queryRaw<{ id: string }[]>`SELECT DISTINCT "data"->>'itemId' AS "id" FROM "RecycleRow" WHERE "data"->>'itemId' = ANY(${ids})`).map((r) => r.id));
+  const used = (i: (typeof items)[number]) => binned.has(i.id) || Object.values(i._count).some((n) => n > 0);
   const pick = ({ id, code, name }: (typeof items)[number]) => ({ id, code, name });
   return { remove: items.filter((i) => !used(i)).map(pick), deactivate: items.filter(used).map(pick) };
 }

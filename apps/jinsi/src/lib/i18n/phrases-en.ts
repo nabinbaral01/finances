@@ -327,7 +327,7 @@ const phrasesEn: Record<string, string> = {
   "न्यूनतम मौज्दातमा पुगेका सामान": "Items that reached minimum stock",
   "सामान मेटाउने": "Delete items",
   "{0} वटा सामान सूचीबाट सधैँका लागि मेटिन्छन्:": "{0} items will be deleted from the list permanently:",
-  "{0} वटा सामान खाता वा कागजातमा प्रयोग भएकाले मेटिँदैनन्, निष्क्रिय मात्र हुन्छन्:": "{0} items are used in ledgers or documents, so they are not deleted, only made inactive:",
+  "{0} वटा सामान खाता, कागजात वा रिसाइकल बिनका कागजातमा प्रयोग भएकाले मेटिँदैनन्, निष्क्रिय मात्र हुन्छन्:": "{0} items are used in ledgers, documents or documents in the recycle bin, so they are not deleted, only made inactive:",
   "निष्क्रिय सामान नयाँ फाराममा देखिँदैन; पुराना खाता र प्रतिवेदन जस्ताको तस्तै रहन्छन्। सामानको पेज खोलेर फेरि सक्रिय गर्न सकिन्छ।": "Inactive items do not appear in new forms; old ledgers and reports stay as they are. Open the item to make it active again.",
 };
 export default phrasesEn;
