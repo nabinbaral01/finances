@@ -43,7 +43,6 @@ const decision: Field[] = [
 const budget: Field[] = [
   // कोष: one of the Lekha system's four funds; its options come from Lekha (doc-form.tsx).
   { name: "lekhaFundId", label: "कोष", kind: "select", required: true },
-  { name: "budgetSubhead", label: L.budgetSubhead, kind: "text", required: true },
   { name: "expenseHead", label: L.expenseHead, kind: "text", required: true },
   { name: "activityNo", label: L.activityNo, kind: "text" },
 ];

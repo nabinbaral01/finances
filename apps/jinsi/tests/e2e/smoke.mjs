@@ -119,7 +119,6 @@ await store.click("खरिद आदेश बनाउनुहोस्");
 await store.page.waitForSelector("[aria-label^='दर']", { timeout: 8000 }).catch(async (e) => { await store.shot("debug"); console.log(store.page.url()); throw e; });
 await store.set("दर", "500");
 await store.field("व्यक्ति/फर्म", "हिमाल स्टेसनर्स एण्ड सप्लायर्स");
-await store.field("बजेट उपशीर्षक", "80101");
 // कोष and खर्च शीर्षक come from the Lekha system: pick the fund, then search the head and take it.
 {
   const fund = await store.page.waitForFunction(() => [...document.querySelectorAll("form label")].find((x) => x.textContent.startsWith("कोष"))?.querySelector("select"));

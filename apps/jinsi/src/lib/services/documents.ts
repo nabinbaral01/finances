@@ -259,7 +259,7 @@ export async function runAction(user: Actor, type: DocType, id: string, action: 
       case "recommend":
         return step(tx, user, type, doc, "RECOMMEND", { status: "RECOMMENDED", recommendedById: user.id, recommendedAt: now }, note);
       case "finance":
-        must(doc.lekhaFundId && doc.budgetSubhead && doc.expenseHead, "कोष, बजेट उपशीर्षक नं. र खर्च शीर्षक नं. नभरी बजेट पुष्टि गर्न मिल्दैन। कागजात फिर्ता पठाउनुहोस्।");
+        must(doc.lekhaFundId && doc.expenseHead, "कोष र खर्च शीर्षक नं. नभरी बजेट पुष्टि गर्न मिल्दैन। कागजात फिर्ता पठाउनुहोस्।");
         return step(tx, user, type, doc, "BUDGET_CONFIRM", { financeById: user.id, financeAt: now }, note);
       case "return": {
         must(note, "फिर्ता पठाउनुको कारण लेख्नुहोस्।");

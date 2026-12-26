@@ -26,5 +26,5 @@ export async function lekhaTestBudget(db: PrismaClient, year: number) {
   if (have < BUDGET_RUPEES * 100n)
     await db.$executeRaw`INSERT INTO public."BudgetEntry" ("id", "fiscalYearId", "fundId", "accountId", "type", "amount", "note", "createdById")
       VALUES (gen_random_uuid()::text, ${fy.id}, ${fund.id}, ${head.id}, 'APPROPRIATION'::public."BudgetEntryType", ${BUDGET_RUPEES * 100n - have}, 'jinsi test', 'test')`;
-  return { fields: { lekhaFundId: fund.id, budgetSubhead: "1", expenseHead: head.code, activityNo: head.activityNo }, fy: fy.id, fund: fund.id, account: head.id };
+  return { fields: { lekhaFundId: fund.id, expenseHead: head.code, activityNo: head.activityNo }, fy: fy.id, fund: fund.id, account: head.id };
 }
